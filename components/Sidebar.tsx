@@ -82,7 +82,7 @@ const menu: MenuItem[] = [
   
   //{ name: 'Visiting Cards', icon: LuContact, path: "/visitingcards", requiredAccess: 'visitingCard' },
  // { name: 'Image Enhancer', icon: LuWand, path: '/imageenhancer', requiredAccess: 'imageEnhancer', isUnderDevelopment: true },
-  { name: 'ID Card Maker', icon: LuIdCard, path: "/idcard", requiredAccess: 'idCard' },
+  { name: 'ID Card Maker', icon: LuIdCard, path: "/id-card", requiredAccess: 'idCard' },
   //{ name: 'Posters', icon: LuLayoutTemplate, path: "/poster", requiredAccess: 'posterEditor' },
   
   /*{
