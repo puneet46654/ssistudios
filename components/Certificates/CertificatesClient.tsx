@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import toast from 'react-hot-toast';
 import { Menu, MenuButton, MenuItem, MenuItems, MenuSeparator } from '@headlessui/react';
 import {
@@ -35,9 +36,10 @@ import CertificateTable from './CertificateTable';
 import CertificateFormDialog from './CertificateFormDialog';
 import GenerateDialog from './GenerateDialog';
 import HospitalBreakdown from './HospitalBreakdown';
-import QuickCertificateDialog from './QuickCertificateDialog';
-import TemplateEditor from './TemplateEditor';
-import UploadDialog from './UploadDialog';
+// Heavy, rarely-used surfaces load on demand (first open), keeping the page fast.
+const TemplateEditor = dynamic(() => import('./TemplateEditor'), { ssr: false });
+const UploadDialog = dynamic(() => import('./UploadDialog'), { ssr: false });
+const QuickCertificateDialog = dynamic(() => import('./QuickCertificateDialog'), { ssr: false });
 import { TemplatesProvider, useTemplates } from './TemplatesContext';
 import { DEFAULT_LIMIT, fmtNumber, type Certificate, type CertificateStats, type ListParams, type ListResult, type SortKey } from './types';
 
@@ -93,6 +95,11 @@ function Certificates({ initialParams, initial, initialError }: Props) {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  // Mount lazily: once opened, keep mounted so state and close animations persist.
+  const [used, setUsed] = useState({ upload: false, editor: false, quick: false });
+  if ((uploadOpen && !used.upload) || (editorOpen && !used.editor) || (quickOpen && !used.quick)) {
+    setUsed({ upload: used.upload || uploadOpen, editor: used.editor || editorOpen, quick: used.quick || quickOpen });
+  }
   const [exporting, setExporting] = useState(false);
 
   const refresh = useCallback(() => setReloadKey((k) => k + 1), []);
@@ -540,6 +547,7 @@ function Certificates({ initialParams, initial, initialError }: Props) {
         loadRecords={job?.load ?? (async () => [])}
         onDone={job?.onDone}
       />
+      {used.upload && (
       <UploadDialog
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
@@ -552,8 +560,9 @@ function Certificates({ initialParams, initial, initialError }: Props) {
           setJob({ title: 'Download uploaded certificates', description: `${fmtNumber(ids.length)} new certificates`, count: ids.length, load: () => fetchAllCertificates({ ids }) });
         }}
       />
-      <TemplateEditor open={editorOpen} onClose={() => setEditorOpen(false)} records={data.data} />
-      <QuickCertificateDialog open={quickOpen} onClose={() => setQuickOpen(false)} />
+      )}
+      {used.editor && <TemplateEditor open={editorOpen} onClose={() => setEditorOpen(false)} records={data.data} />}
+      {used.quick && <QuickCertificateDialog open={quickOpen} onClose={() => setQuickOpen(false)} />}
     </div>
   );
 }

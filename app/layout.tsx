@@ -2,17 +2,35 @@ import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import { Figtree } from 'next/font/google';
 import NextTopLoader from 'nextjs-toploader';
-import { getSession } from '@/lib/auth';
+import { SITE, SITE_URL } from '@/lib/site';
 import Providers from '@/components/layout/Providers';
-import AppShell from '@/components/layout/AppShell';
 
 // The SS Innovations typeface (self-hosted by Next.js).
 const figtree = Figtree({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-figtree', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: { default: 'SSI Studios', template: '%s · SSI Studios' },
-  description: 'Certificate management and file conversion tools for the SS Innovations team.',
+  metadataBase: new URL(SITE_URL),
+  title: { default: 'SSI Studios by SS Innovations (SSI)', template: '%s | SSI Studios' },
+  description: SITE.description,
+  applicationName: SITE.name,
+  keywords: [...SITE.keywords],
+  authors: [{ name: SITE.company, url: SITE.companyUrl }],
+  creator: SITE.company,
+  publisher: SITE.companyLegal,
   icons: { icon: '/logos/ssilogo.png', apple: '/logos/ssilogo.png' },
+  openGraph: {
+    type: 'website',
+    siteName: 'SSI Studios',
+    title: 'SSI Studios by SS Innovations (SSI)',
+    description: SITE.description,
+    url: '/',
+    locale: 'en_IN',
+  },
+  twitter: { card: 'summary_large_image', title: 'SSI Studios by SS Innovations (SSI)', description: SITE.description },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
+  // Paste the code from Google Search Console (HTML tag method) into GOOGLE_SITE_VERIFICATION.
+  verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
@@ -22,16 +40,12 @@ export const viewport: Viewport = {
   themeColor: '#ffffff',
 };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const user = await getSession();
-
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${figtree.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full" suppressHydrationWarning>
         <NextTopLoader color="#283F8F" height={2} showSpinner={false} shadow={false} />
-        <Providers initialUser={user}>
-          <AppShell>{children}</AppShell>
-        </Providers>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

@@ -8,7 +8,7 @@ import { Card, CardHeader, StatCard } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/ui/misc';
 import { buttonVariants } from '@/components/ui/button';
 
-export const metadata: Metadata = { title: 'Dashboard' };
+export const metadata: Metadata = { title: 'Dashboard', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
 interface RecentCert {

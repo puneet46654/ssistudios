@@ -16,7 +16,7 @@ Built with Next.js 16 (App Router), React 19, Tailwind CSS v4 and TypeScript. Th
 
 ## Accounts
 
-Login does **not** use the database. Accounts are defined in `lib/users.ts` with bcrypt-hashed passwords (users: `puneet`, `reena`, `naveen`). To add a user or change a password:
+Login does **not** use the database. Accounts are defined in `lib/users.ts` with bcrypt-hashed passwords (users: `puneet`, `reena`, `naveen`, `rohan`). To add a user or change a password:
 
 ```bash
 node -e "console.log(require('bcryptjs').hashSync('new-password', 10))"
@@ -28,20 +28,42 @@ Sessions are HMAC-signed, HTTP-only cookies (7 days). `proxy.ts` protects every 
 
 ## Environment
 
-Copy `.env.example` to `.env.local`:
+Template: `.env.example`. Real values live in `.env.local` (development) and `.env.production` (server). Both are git-ignored and must never be committed.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `AUTH_SECRET` | optional | Overrides the built-in key that signs session cookies (set a long random string in production). |
-| `MONGODB_URI` | yes | Certificate records |
+| `AUTH_SECRET` | yes in production | Long random string that signs session cookies. Changing it signs everyone out. |
+| `MONGODB_URI` | yes | MongoDB connection for certificate records (include the db name, `/employeeaccess`). |
+| `COOKIE_SECURE` | no | Force the cookie `Secure` flag. Default is automatic: secure on HTTPS, still works on plain HTTP. |
+
+Generate a secret: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
 
 ## Development
 
 ```bash
 npm install
 npm run dev     # http://localhost:3000
-npm run build && npm start
 ```
+
+## Deploying
+
+**Vercel / Netlify / Render:** import the GitHub repo, then add `AUTH_SECRET` and `MONGODB_URI` under the project's Environment Variables (copy the values from your local `.env.production`). Build command `npm run build`, start command `npm start`.
+
+**Your own server (VPS):** requires Node.js 20+.
+
+```bash
+git clone <repo> && cd ssitudios
+# copy your .env.production to the server (scp/SFTP) into this folder
+npm ci
+npm run build
+npm start          # serves on port 3000 (PORT=8080 npm start to change)
+```
+
+Keep it running with `pm2 start npm --name ssi-studios -- start` and put Nginx/Caddy in front for HTTPS.
+
+**MongoDB Atlas:** under Network Access, allow your server's IP (or `0.0.0.0/0` for hosts like Vercel with dynamic IPs).
+
+**Video converter:** the `/converter` page sends COOP/COEP headers (set in `next.config.ts`) for faster multi-threaded video. If a proxy strips them it still works, just single-threaded.
 
 ## Structure
 

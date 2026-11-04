@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { SESSION_COOKIE, createSessionToken, readSessionToken, sessionCookieOptions, sessionNeedsRefresh } from '@/lib/auth';
-
-const PUBLIC_PAGES = ['/login'];
+// Only the team workspace is private. Everything else (home, about, tool pages, converter,
+// SEO files) is public, and unknown URLs render a real 404 instead of redirecting to login.
+const PRIVATE_PREFIXES = ['/dashboard', '/certificates', '/user-profile'];
+const isPrivate = (p: string) => PRIVATE_PREFIXES.some((x) => p === x || p.startsWith(`${x}/`));
 const PUBLIC_APIS = ['/api/auth/login'];
 
 export async function proxy(req: NextRequest) {
@@ -15,14 +17,14 @@ export async function proxy(req: NextRequest) {
     }
     res = NextResponse.next();
   } else {
-    const isPublicPage = PUBLIC_PAGES.includes(pathname);
-    if (!session && !isPublicPage) {
+    if (!session && isPrivate(pathname)) {
       const url = req.nextUrl.clone();
       url.pathname = '/login';
-      url.search = pathname && pathname !== '/' ? `?next=${encodeURIComponent(pathname)}` : '';
+      url.search = `?next=${encodeURIComponent(pathname)}`;
       return NextResponse.redirect(url);
     }
-    if (session && (isPublicPage || pathname === '/')) {
+    // Signed-in team members skip the marketing home and the login page.
+    if (session && (pathname === '/login' || pathname === '/')) {
       const url = req.nextUrl.clone();
       url.pathname = '/dashboard';
       url.search = '';
@@ -34,7 +36,7 @@ export async function proxy(req: NextRequest) {
 
   // Sliding expiry: renew the 7-day session while the user is active (logout/login set their own cookie).
   if (session && sessionNeedsRefresh(session.exp) && !pathname.startsWith('/api/auth/')) {
-    res.cookies.set(SESSION_COOKIE, await createSessionToken(session.user), sessionCookieOptions);
+    res.cookies.set(SESSION_COOKIE, await createSessionToken(session.user), sessionCookieOptions(req));
   }
   return res;
 }

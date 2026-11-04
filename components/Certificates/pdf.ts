@@ -1,6 +1,6 @@
 // Certificate PDF generation (pdf-lib + fontkit) driven by TemplateConfig, plus ZIP packaging.
-import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, rgb, type PDFFont } from 'pdf-lib';
+// pdf-lib + fontkit are loaded on demand (first generation), keeping them out of the initial page bundle.
+import type { PDFFont } from 'pdf-lib';
 import {
   FONTS,
   fontsUsed,
@@ -21,9 +21,14 @@ export interface PdfAssets {
 }
 
 /** Pure: render one certificate from a template config and pre-loaded bytes. Works in browser and Node. */
+let pdfLibs: Promise<[typeof import('pdf-lib'), typeof import('@pdf-lib/fontkit')]> | null = null;
+const loadPdfLibs = () => (pdfLibs ??= Promise.all([import('pdf-lib'), import('@pdf-lib/fontkit')]));
+
 export async function renderCertificate(record: CertificateRecord, cfg: TemplateConfig, assets: PdfAssets): Promise<Uint8Array> {
+  const [{ PDFDocument, rgb }, fontkitMod] = await loadPdfLibs();
+  const fontkit = (fontkitMod as { default?: unknown }).default ?? fontkitMod;
   const pdf = await PDFDocument.load(assets.template);
-  pdf.registerFontkit(fontkit);
+  pdf.registerFontkit(fontkit as Parameters<typeof pdf.registerFontkit>[0]);
   const page = pdf.getPages()[0];
 
   const embedded = new Map<FontId, PDFFont>();

@@ -2,11 +2,11 @@
 
 import type { ReactNode } from 'react';
 import { Toaster } from 'react-hot-toast';
-import { AuthProvider, type User } from '@/contexts/AuthContext';
 
-export default function Providers({ initialUser, children }: { initialUser: User | null; children: ReactNode }) {
+/** App-wide client providers. Auth lives in AppFrame so public pages stay static. */
+export default function Providers({ children }: { children: ReactNode }) {
   return (
-    <AuthProvider initialUser={initialUser}>
+    <>
       {children}
       <Toaster
         position="bottom-right"
@@ -23,6 +23,6 @@ export default function Providers({ initialUser, children }: { initialUser: User
           error: { iconTheme: { primary: '#C0352B', secondary: '#fff' } },
         }}
       />
-    </AuthProvider>
+    </>
   );
 }

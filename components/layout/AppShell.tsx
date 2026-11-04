@@ -10,6 +10,8 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { NAV_ITEMS } from './nav';
+import PublicShell from './PublicShell';
+import { PUBLIC_TOOL_PATHS } from '@/lib/seoTools';
 
 function Brand({ onNavigate }: { onNavigate?: () => void }) {
   return (
@@ -133,7 +135,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
     };
   }, [mobileOpen]);
 
-  if (!isAuthenticated || pathname === '/login') return <>{children}</>;
+  // Public pages (home, about, SEO tool pages) bring their own PublicShell via the (public) layout.
+  if (pathname === '/login' || pathname === '/' || pathname === '/about' || PUBLIC_TOOL_PATHS.includes(pathname)) return <>{children}</>;
+  // Logged-out visitors on the converter get the public header/footer.
+  if (!isAuthenticated) return pathname === '/converter' ? <PublicShell>{children}</PublicShell> : <>{children}</>;
 
   return (
     <div className="min-h-dvh w-full bg-bg">

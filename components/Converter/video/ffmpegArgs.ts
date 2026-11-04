@@ -39,6 +39,8 @@ export interface VideoOptions {
   /** Stream copy (remux) without re-encoding. */
   copy: boolean;
   audioBitrate: '96k' | '128k' | '192k' | '256k' | '320k';
+  /** Optional video bitrate ceiling in kbit/s (used for "fit under N MB"). The quality setting still applies below it. */
+  maxKbps?: number | null;
 }
 
 /** "90", "1:30", "01:02:03.5" → seconds; "" → null; invalid → NaN */
@@ -139,11 +141,13 @@ export function buildArgs(input: string, output: string, o: VideoOptions, inputI
   if (vf.length) args.push('-vf', vf.join(','));
 
   const crf = Math.round(o.crf);
+  const cap = o.maxKbps && o.maxKbps > 0 ? Math.max(50, Math.round(o.maxKbps)) : null;
+  const vbv = cap ? ['-maxrate', `${cap}k`, '-bufsize', `${cap * 2}k`] : [];
   switch (f) {
     case 'mp4':
     case 'mov':
     case 'mkv':
-      args.push('-c:v', 'libx264', '-preset', o.preset, '-crf', String(crf), '-pix_fmt', 'yuv420p');
+      args.push('-c:v', 'libx264', '-preset', o.preset, '-crf', String(crf), ...vbv, '-pix_fmt', 'yuv420p');
       if (!o.mute) args.push('-c:a', 'aac', '-b:a', o.audioBitrate);
       if (f !== 'mkv') args.push('-movflags', '+faststart');
       break;
@@ -151,13 +155,14 @@ export function buildArgs(input: string, output: string, o: VideoOptions, inputI
       // VP8 is far faster than VP9 in wasm; CRF needs a bitrate ceiling.
       const vpx = Math.max(4, Math.min(63, crf - 8));
       args.push('-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', o.preset === 'medium' ? '4' : '8');
-      args.push('-crf', String(vpx), '-b:v', '8M', '-pix_fmt', 'yuv420p');
+      args.push('-crf', String(vpx), '-b:v', cap ? `${cap}k` : '8M', '-pix_fmt', 'yuv420p');
       if (!o.mute) args.push('-c:a', 'libvorbis', '-b:a', o.audioBitrate);
       break;
     }
     case 'avi': {
       const q = Math.max(2, Math.min(20, Math.round(2 + ((crf - 18) * 12) / 22)));
-      args.push('-c:v', 'mpeg4', '-q:v', String(q), '-vtag', 'xvid');
+      if (cap) args.push('-c:v', 'mpeg4', '-b:v', `${cap}k`, ...vbv, '-vtag', 'xvid');
+      else args.push('-c:v', 'mpeg4', '-q:v', String(q), '-vtag', 'xvid');
       if (!o.mute) args.push('-c:a', 'libmp3lame', '-b:a', o.audioBitrate);
       break;
     }

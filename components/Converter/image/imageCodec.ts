@@ -29,6 +29,10 @@ export interface ImageOptions {
   flipV: boolean;
   background: string; // used where transparency is not supported (JPEG, BMP)
   icoSizes: number[];
+  /** Never let the longest side exceed this (no upscaling). Applied after resize. */
+  maxSide?: number | null;
+  /** Extra downscale factor (0..1], used by fit-to-size. */
+  scale?: number;
 }
 
 const MAX_SIDE = 16384;
@@ -110,6 +114,15 @@ export function targetSize(srcW: number, srcH: number, o: ImageOptions) {
       h = th;
       w = o.keepAspect ? (bw * th) / bh : bw;
     }
+  }
+  if (o.maxSide && o.maxSide > 0 && Math.max(w, h) > o.maxSide) {
+    const k = o.maxSide / Math.max(w, h);
+    w *= k;
+    h *= k;
+  }
+  if (o.scale && o.scale > 0 && o.scale < 1) {
+    w *= o.scale;
+    h *= o.scale;
   }
   w = Math.max(1, Math.round(w));
   h = Math.max(1, Math.round(h));
@@ -287,28 +300,39 @@ async function encodePdf(c: HTMLCanvasElement, quality: number, preferJpeg: bool
   return new Blob([out as BlobPart], { type: 'application/pdf' });
 }
 
-export async function convertImage(file: File, o: ImageOptions): Promise<Blob> {
-  const src = await decodeImage(file);
+/** Encode an already-decoded source (lets callers re-encode without decoding again). */
+export async function encodeSource(src: Source, o: ImageOptions, inputIsJpeg = false): Promise<Blob> {
+  const opaque = o.format === 'jpeg' || o.format === 'bmp';
+  const c = render(src, o, opaque);
+  const q = Math.max(0.01, Math.min(1, o.quality / 100));
   try {
-    const opaque = o.format === 'jpeg' || o.format === 'bmp';
-    const c = render(src, o, opaque);
-    const q = Math.max(0.01, Math.min(1, o.quality / 100));
     switch (o.format) {
       case 'png':
-        return canvasToBlob(c, 'image/png');
+        return await canvasToBlob(c, 'image/png');
       case 'jpeg':
-        return canvasToBlob(c, 'image/jpeg', q);
+        return await canvasToBlob(c, 'image/jpeg', q);
       case 'webp':
-        return canvasToBlob(c, 'image/webp', q);
+        return await canvasToBlob(c, 'image/webp', q);
       case 'avif':
-        return canvasToBlob(c, 'image/avif', q);
+        return await canvasToBlob(c, 'image/avif', q);
       case 'bmp':
         return encodeBmp(c);
       case 'ico':
-        return encodeIco(c, o.icoSizes);
+        return await encodeIco(c, o.icoSizes);
       case 'pdf':
-        return encodePdf(c, q, file.type === 'image/jpeg');
+        return await encodePdf(c, q, inputIsJpeg);
     }
+  } finally {
+    c.width = c.height = 0;
+  }
+}
+
+export type DecodedImage = Source;
+
+export async function convertImage(file: File, o: ImageOptions): Promise<Blob> {
+  const src = await decodeImage(file);
+  try {
+    return await encodeSource(src, o, file.type === 'image/jpeg');
   } finally {
     src.close();
   }

@@ -3,7 +3,7 @@ import CertificatesClient from '@/components/Certificates/CertificatesClient';
 import { listCertificates } from '@/components/Certificates/server';
 import { parseListParams, type ListResult } from '@/components/Certificates/types';
 
-export const metadata: Metadata = { title: 'Certificates' };
+export const metadata: Metadata = { title: 'Certificates', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;

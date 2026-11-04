@@ -25,8 +25,14 @@ interface SessionPayload extends SessionUser {
 // Set AUTH_SECRET in the environment to override it (recommended for production).
 const BUILT_IN_SECRET = 'ssi-studios::7f3c9a1e4b8d2f6a0c5e9b3d7a1f4c8e2b6d0a9f3e7c1b5d8a2f6e0c4b9d3a7';
 
+let warned = false;
 function getSecret(): string {
-  return process.env.AUTH_SECRET || BUILT_IN_SECRET;
+  const s = process.env.AUTH_SECRET;
+  if (!s && process.env.NODE_ENV === 'production' && !warned) {
+    warned = true;
+    console.warn('[auth] AUTH_SECRET is not set — using the built-in key. Set AUTH_SECRET in production (see README).');
+  }
+  return s || BUILT_IN_SECRET;
 }
 
 const encoder = new TextEncoder();
@@ -107,10 +113,19 @@ export async function getSession(): Promise<SessionUser | null> {
   return verifySessionToken(store.get(SESSION_COOKIE)?.value);
 }
 
-export const sessionCookieOptions = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'lax' as const,
-  path: '/',
-  maxAge: SESSION_MAX_AGE,
-};
+/**
+ * Cookie options for the session. `Secure` follows the actual connection (incl. behind a
+ * reverse proxy via x-forwarded-proto), so login works on HTTPS and on plain-HTTP servers.
+ * Set COOKIE_SECURE=true|false to force it.
+ */
+export function sessionCookieOptions(req: { headers: Headers; nextUrl: { protocol: string } }) {
+  const forced = process.env.COOKIE_SECURE;
+  const proto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || req.nextUrl.protocol.replace(':', '');
+  return {
+    httpOnly: true,
+    secure: forced === 'true' ? true : forced === 'false' ? false : proto === 'https',
+    sameSite: 'lax' as const,
+    path: '/',
+    maxAge: SESSION_MAX_AGE,
+  };
+}

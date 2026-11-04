@@ -28,6 +28,12 @@ export const ACCOUNTS: AccountRecord[] = [
     access: FULL_ACCESS,
     passwordHash: '$2b$10$e2ElORVCU3vQSnWVy.RF1eZ0HbXmwRQk1ywy2RKHLbvx4KX7S7IEm',
   },
+  {
+    id: 'rohan',
+    username: 'rohan',
+    access: FULL_ACCESS,
+    passwordHash: '$2b$10$RvDkL6ClMvbEXURuPTclTOz3oZtWvpdx1feFcZfZtG/J3wiUmc1di',
+  },
 ];
 
 export function findAccount(username: string) {

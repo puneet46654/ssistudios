@@ -7,6 +7,13 @@ const securityHeaders = [
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
 ];
 
+const isolationHeaders = [
+  { key: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+];
+// Public SEO tool pages that embed the ffmpeg-based video/audio tools.
+const ISOLATED_TOOL_PAGES = ['/compress-video', '/video-converter', '/extract-audio', '/video-to-gif', '/trim-video', '/audio-converter'];
+
 const nextConfig: NextConfig = {
   turbopack: {
     root: process.cwd(),
@@ -24,21 +31,8 @@ const nextConfig: NextConfig = {
   },
   headers: async () => [
     { source: '/:path*', headers: securityHeaders },
-    // Cross-origin isolation enables multi-threaded ffmpeg.wasm (SharedArrayBuffer) on the converter only.
-    {
-      source: '/converter/:path*',
-      headers: [
-        { key: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
-        { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
-      ],
-    },
-    {
-      source: '/converter',
-      headers: [
-        { key: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
-        { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
-      ],
-    },
+    // Cross-origin isolation enables multi-threaded ffmpeg.wasm (SharedArrayBuffer) on pages that run video/audio tools.
+    ...['/converter', '/converter/:path*', ...ISOLATED_TOOL_PAGES].map((source) => ({ source, headers: isolationHeaders })),
   ],
 };
 

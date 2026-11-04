@@ -27,6 +27,6 @@ export async function POST(req: NextRequest) {
 
   const user = { id: account.id, username: account.username, access: account.access };
   const res = NextResponse.json({ user });
-  res.cookies.set(SESSION_COOKIE, await createSessionToken(user), sessionCookieOptions);
+  res.cookies.set(SESSION_COOKIE, await createSessionToken(user), sessionCookieOptions(req));
   return res;
 }

@@ -94,6 +94,18 @@ export function useJobs() {
     });
   }, []);
 
+  /** Move a job to a new index (drag-and-drop reordering). */
+  const moveTo = useCallback((id: string, index: number) => {
+    setJobs((prev) => {
+      const i = prev.findIndex((j) => j.id === id);
+      if (i < 0) return prev;
+      const next = [...prev];
+      const [item] = next.splice(i, 1);
+      next.splice(Math.max(0, Math.min(next.length, index)), 0, item);
+      return next;
+    });
+  }, []);
+
   /** Jobs that still need work for the given options fingerprint. */
   const pendingFor = useCallback(
     (key: string, list: Job[] = jobs) =>
@@ -154,7 +166,7 @@ export function useJobs() {
     onCancelRef.current?.();
   }, []);
 
-  return { jobs, running, add, remove, clear, move, patch, run, cancel, pendingFor };
+  return { jobs, running, add, remove, clear, move, moveTo, patch, run, cancel, pendingFor };
 }
 
 export type JobsApi = ReturnType<typeof useJobs>;

@@ -1,90 +1,98 @@
 'use client';
 
-import { useCallback, useState } from 'react';
-import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { FileText, Film, ImageIcon } from 'lucide-react';
-import { Card } from '@/components/ui/card';
-import { PageHeader, Skeleton, Tabs } from '@/components/ui/misc';
-import { DOC_TOOLS, isDocTool, type DocTool } from './docs/toolList';
+import { PageHeader } from '@/components/ui/misc';
+import ConverterTask from './ConverterTask';
+import ConverterHome, { type HomeFilter } from './ConverterHome';
+import { LEGACY_TAB, LEGACY_TOOL, isTaskSlug, type TaskSlug } from './tasks';
 
-type Tab = 'image' | 'video' | 'docs';
-const TABS: Tab[] = ['image', 'video', 'docs'];
-const isTab = (v: string | null): v is Tab => !!v && (TABS as string[]).includes(v);
+/* ------------------------------ recent tasks (localStorage) ------------------------------ */
 
-function PanelSkeleton() {
-  return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5">
-      <Skeleton className="h-52 rounded-2xl" />
-      <Card className="space-y-3 p-5">
-        <Skeleton className="h-4 w-32" />
-        <Skeleton className="h-10" />
-        <Skeleton className="h-10" />
-        <Skeleton className="h-12 rounded-full" />
-      </Card>
-    </div>
+const RECENT_KEY = 'ssi.converter.recent';
+const recentListeners = new Set<() => void>();
+function readRecent(): string {
+  try {
+    return window.localStorage.getItem(RECENT_KEY) ?? '[]';
+  } catch {
+    return '[]';
+  }
+}
+function pushRecent(slug: TaskSlug) {
+  try {
+    const list = (JSON.parse(readRecent()) as string[]).filter((s) => s !== slug);
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify([slug, ...list].slice(0, 4)));
+    recentListeners.forEach((l) => l());
+  } catch {
+    /* ignore */
+  }
+}
+function useRecent(): TaskSlug[] {
+  const raw = useSyncExternalStore(
+    (cb) => {
+      recentListeners.add(cb);
+      return () => recentListeners.delete(cb);
+    },
+    readRecent,
+    () => '[]',
   );
+  try {
+    return (JSON.parse(raw) as string[]).filter(isTaskSlug);
+  } catch {
+    return [];
+  }
 }
 
-// Each converter (and its heavy libs) is split into its own chunk.
-const ImageConverter = dynamic(() => import('./image/ImageConverter'), { ssr: false, loading: PanelSkeleton });
-const VideoConverter = dynamic(() => import('./video/VideoConverter'), { ssr: false, loading: PanelSkeleton });
-const DocsConverter = dynamic(() => import('./docs/DocsConverter'), { ssr: false, loading: PanelSkeleton });
+/* ------------------------------ page ------------------------------ */
 
 export default function ConverterPage() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const tabParam = params.get('tab');
-  const tab: Tab = isTab(tabParam) ? tabParam : 'image';
+  const recent = useRecent();
+
+  // URL scheme: ?task=<slug>  ·  legacy ?tab=image|video|docs  ·  legacy ?tab=docs&tool=<old>
+  const taskParam = params.get('task');
   const toolParam = params.get('tool');
-  const tool: DocTool = isDocTool(toolParam) ? toolParam : DOC_TOOLS[0].value;
+  const tabParam = params.get('tab');
+  const slug: TaskSlug | null = isTaskSlug(taskParam) ? taskParam : toolParam && LEGACY_TOOL[toolParam] ? LEGACY_TOOL[toolParam] : null;
+  const filter: HomeFilter = (tabParam && LEGACY_TAB[tabParam]) || 'all';
 
-  // keep visited tabs mounted so queued files survive tab switches
-  const [visited, setVisited] = useState<Tab[]>([tab]);
-  if (!visited.includes(tab)) setVisited([...visited, tab]);
-  const shown = visited.includes(tab) ? visited : [...visited, tab];
+  // Files dropped on the home page are handed to the workspace once.
+  const pending = useRef<File[]>([]);
+  const takeInitial = useCallback(() => {
+    const f = pending.current;
+    pending.current = [];
+    return f;
+  }, []);
 
-  const go = useCallback(
-    (next: { tab: Tab; tool?: DocTool }) => {
-      const q = new URLSearchParams();
-      q.set('tab', next.tab);
-      if (next.tab === 'docs') q.set('tool', next.tool ?? tool);
-      router.replace(`${pathname}?${q.toString()}`, { scroll: false });
+  const open = useCallback(
+    (s: TaskSlug, files: File[]) => {
+      pending.current = files;
+      router.push(`${pathname}?task=${s}`);
     },
-    [pathname, router, tool],
+    [pathname, router],
   );
 
+  useEffect(() => {
+    if (slug) pushRecent(slug);
+  }, [slug]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [slug]);
+
+  if (slug) return <ConverterTask key={slug} slug={slug} takeInitial={takeInitial} />;
+
   return (
-    <div className="ssi-rise space-y-4 sm:space-y-5">
-      <PageHeader
-        title="Converter"
-        description="Convert images, video, audio and documents right in your browser — files never leave your device."
+    <div className="ssi-rise">
+      <PageHeader title="Converter" description="Compress, convert, combine and trim files in your browser — pick a tool or just drop files." />
+      <ConverterHome
+        filter={filter}
+        onFilter={(f) => router.replace(f === 'all' ? pathname : `${pathname}?tab=${f}`, { scroll: false })}
+        onOpen={open}
+        recent={recent}
       />
-      <Tabs
-        value={tab}
-        onChange={(t) => go({ tab: t })}
-        items={[
-          { value: 'image', label: 'Image', icon: <ImageIcon /> },
-          { value: 'video', label: 'Video / Audio', icon: <Film /> },
-          { value: 'docs', label: 'Documents', icon: <FileText /> },
-        ]}
-      />
-      {shown.includes('image') && (
-        <div hidden={tab !== 'image'}>
-          <ImageConverter />
-        </div>
-      )}
-      {shown.includes('video') && (
-        <div hidden={tab !== 'video'}>
-          <VideoConverter />
-        </div>
-      )}
-      {shown.includes('docs') && (
-        <div hidden={tab !== 'docs'}>
-          <DocsConverter tool={tool} onToolChange={(t) => go({ tab: 'docs', tool: t })} />
-        </div>
-      )}
     </div>
   );
 }
