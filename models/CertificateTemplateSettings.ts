@@ -26,6 +26,6 @@ const CertificateTemplateSettingsSchema = new Schema<ICertificateTemplateSetting
 
 const CertificateTemplateSettings: Model<ICertificateTemplateSettings> =
   (mongoose.models.CertificateTemplateSettings as Model<ICertificateTemplateSettings>) ||
-  mongoose.model<ICertificateTemplateSettings>('CertificateTemplateSettings', CertificateTemplateSettingsSchema);
+  mongoose.model<ICertificateTemplateSettings>('CertificateTemplateSettings', CertificateTemplateSettingsSchema, 'certificate_templates');
 
 export default CertificateTemplateSettings;

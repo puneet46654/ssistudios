@@ -48,5 +48,5 @@ CertificateSchema.index({ name: 1 });
 // Create the model, checking if it already exists to prevent re-compilation in development
 const Certificate: Model<ICertificateDocument> =
   (mongoose.models.Certificate as Model<ICertificateDocument>) ||
-  mongoose.model<ICertificateDocument>('Certificate', CertificateSchema);
+  mongoose.model<ICertificateDocument>('Certificate', CertificateSchema, 'certificates');
 export default Certificate;

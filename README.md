@@ -33,7 +33,7 @@ Template: `.env.example`. Real values live in `.env.local` (development) and `.e
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `AUTH_SECRET` | yes in production | Long random string that signs session cookies. Changing it signs everyone out. |
-| `MONGODB_URI` | yes | MongoDB connection for certificate records (include the db name, `/employeeaccess`). |
+| `MONGODB_URI` | yes | MongoDB connection for certificate records (include the db name, `/ssistudios`). |
 | `COOKIE_SECURE` | no | Force the cookie `Secure` flag. Default is automatic: secure on HTTPS, still works on plain HTTP. |
 
 Generate a secret: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
