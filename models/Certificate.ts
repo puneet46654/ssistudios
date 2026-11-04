@@ -41,6 +41,10 @@ const CertificateSchema: Schema<ICertificateDocument> = new Schema(
 
 // Add a text index to speed up text searches across common fields
 CertificateSchema.index({ certificateNo: 'text', name: 'text', hospital: 'text', doi: 'text' });
+// Support the default sort, hospital filter and sortable columns on the Certificates page
+CertificateSchema.index({ createdAt: -1 });
+CertificateSchema.index({ hospital: 1, createdAt: -1 });
+CertificateSchema.index({ name: 1 });
 // Create the model, checking if it already exists to prevent re-compilation in development
 const Certificate: Model<ICertificateDocument> =
   (mongoose.models.Certificate as Model<ICertificateDocument>) ||

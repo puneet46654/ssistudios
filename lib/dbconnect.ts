@@ -1,56 +1,38 @@
-// lib/dbConnect.ts
-import mongoose, { Mongoose } from 'mongoose';
-
-const MONGODB_URI = process.env.MONGODB_URI;
-
-if (!MONGODB_URI) {
-  // During build time, we don't need a real database connection
-  if (process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
-    console.warn('MONGODB_URI not defined. Using placeholder for build.');
-  } else {
-    throw new Error(
-      'Please define the MONGODB_URI environment variable inside .env.local'
-    );
-  }
-}
+// MongoDB connection (used for certificate records only — login does not touch the database).
+import mongoose, { type Mongoose } from 'mongoose';
 
 declare global {
-  var mongoose: {
-    conn: Mongoose | null;
-    promise: Promise<Mongoose> | null;
-  };
+  var mongoose: { conn: Mongoose | null; promise: Promise<Mongoose> | null; uri?: string };
 }
 
-// Ensure the global object has the mongoose cache
-if (!global.mongoose) {
-  global.mongoose = { conn: null, promise: null };
-}
+if (!global.mongoose) global.mongoose = { conn: null, promise: null };
 
-/**
- * Global is used here to maintain a cached connection across hot-reloads
- * in development. This prevents connections growing exponentially
- */
-async function dbConnect() {
-  // If no MONGODB_URI is available (e.g., during build), return a mock connection
-  if (!MONGODB_URI) {
-    console.warn('No MONGODB_URI available, returning mock connection for build');
-    return null;
-  }
+/** Connects once and reuses the connection; reconnects if MONGODB_URI changes (e.g. after editing .env.local). */
+async function dbConnect(): Promise<Mongoose> {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    throw new Error('Database is not configured: add MONGODB_URI to .env.local to load certificate records.');
+  }
 
-  const cached = global.mongoose;
+  const cached = global.mongoose;
+  if ((cached.conn || cached.promise) && cached.uri !== uri) {
+    await mongoose.disconnect().catch(() => {});
+    cached.conn = null;
+    cached.promise = null;
+  }
+  if (cached.conn) return cached.conn;
 
-  if (cached.conn) {
-    return cached.conn;
-  }
-
-  if (!cached.promise) {
-    const opts = {
-      bufferCommands: false,
-    };
-    cached.promise = mongoose.connect(MONGODB_URI, opts);
-  }
-  cached.conn = await cached.promise;
-  return cached.conn;
+  if (!cached.promise) {
+    cached.uri = uri;
+    cached.promise = mongoose.connect(uri, { bufferCommands: false, serverSelectionTimeoutMS: 10000 });
+  }
+  try {
+    cached.conn = await cached.promise;
+  } catch (error) {
+    cached.promise = null; // allow a retry on the next request
+    throw error;
+  }
+  return cached.conn;
 }
 
 export default dbConnect;

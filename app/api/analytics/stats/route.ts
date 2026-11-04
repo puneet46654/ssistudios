@@ -1,32 +1,14 @@
 import { NextResponse } from 'next/server';
-import dbConnect from '@/lib/dbconnect'; // FIXED: Changed to lowercase to match 'certificates/route.ts'
-import Certificate from '@/models/Certificate'; 
+import { getCertificateStats } from '@/components/Certificates/server';
 
 export const dynamic = 'force-dynamic';
 
+/** GET /api/analytics/stats — certificate totals and per-hospital breakdown. */
 export async function GET() {
   try {
-    // Connect to the database
-    await dbConnect();
-
-    // 1. Count Doctors (Case insensitive search for "Dr" or "Dr." at start)
-    const doctorsCount = await Certificate.countDocuments({
-      name: { $regex: /^(dr|dr\.)/i } 
-    });
-
-    // 2. Count Total Records
-    const totalRecords = await Certificate.countDocuments({});
-
-    // 3. Calculate Staff
-    const staffCount = totalRecords - doctorsCount;
-
-    return NextResponse.json({
-      totalRecords,
-      doctorsCount,
-      staffCount
-    });
+    return NextResponse.json(await getCertificateStats());
   } catch (error) {
-    console.error("Stats Error:", error);
-    return NextResponse.json({ error: "Failed to fetch stats" }, { status: 500 });
+    console.error('Stats error:', error);
+    return NextResponse.json({ success: false, error: 'Failed to load statistics.' }, { status: 500 });
   }
 }

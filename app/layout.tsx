@@ -1,42 +1,37 @@
-// app/layout.tsx
 import './globals.css';
-import { Inter } from 'next/font/google';
-import ClientRootLayout from './client-root-layout';
-import SmoothScroll from '@/components/smooth-scroll';
-import NextTopLoader from 'nextjs-toploader'; 
+import type { Metadata, Viewport } from 'next';
+import { Figtree } from 'next/font/google';
+import NextTopLoader from 'nextjs-toploader';
+import { getSession } from '@/lib/auth';
+import Providers from '@/components/layout/Providers';
+import AppShell from '@/components/layout/AppShell';
 
-const inter = Inter({ subsets: ['latin'] });
+// The SS Innovations typeface (self-hosted by Next.js).
+const figtree = Figtree({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-figtree', display: 'swap' });
 
-export const metadata = {
-  title: 'SSI Studios',
-  description: 'Automated poster creation system for SSI design team',
+export const metadata: Metadata = {
+  title: { default: 'SSI Studios', template: '%s · SSI Studios' },
+  description: 'Certificate management and file conversion tools for the SS Innovations team.',
+  icons: { icon: '/logos/ssilogo.png', apple: '/logos/ssilogo.png' },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <link rel="icon" href="/logos/ssilogo.png" />
-      </head>
-      <body className={inter.className}>
-        {/* INCREASED Z-INDEX & HEIGHT FOR VISIBILITY */}
-        <NextTopLoader
-          color="#2233F0"
-          initialPosition={0.08}
-          crawlSpeed={500}
-          height={4} 
-          crawl={true}
-          showSpinner={false}
-          easing="ease-in-out"
-          speed={800}
-          /* Added spread radius to the shadow for the "Bloom" effect */
-          shadow="0 0 15px #2233F0, 0 0 50px #2233F0, 0 0 200px 50px rgba(34, 51, 240, 0.5)"
-          zIndex={99999} 
-        />
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#ffffff',
+};
 
-        <SmoothScroll>
-          <ClientRootLayout>{children}</ClientRootLayout>
-        </SmoothScroll>
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const user = await getSession();
+
+  return (
+    <html lang="en" className={`${figtree.variable} h-full antialiased`} suppressHydrationWarning>
+      <body className="min-h-full" suppressHydrationWarning>
+        <NextTopLoader color="#283F8F" height={2} showSpinner={false} shadow={false} />
+        <Providers initialUser={user}>
+          <AppShell>{children}</AppShell>
+        </Providers>
       </body>
     </html>
   );

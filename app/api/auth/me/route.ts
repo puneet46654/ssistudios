@@ -1,10 +1,10 @@
-// app/api/auth/me/route.ts
-import { NextResponse } from "next/server";
+import { NextResponse } from 'next/server';
+import { getSession } from '@/lib/auth';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  return NextResponse.json({
-    id: "mock-user-id",
-    username: "testuser",
-    email: "testuser@example.com",
-  });
+  const user = await getSession();
+  if (!user) return NextResponse.json({ user: null }, { status: 401 });
+  return NextResponse.json({ user });
 }

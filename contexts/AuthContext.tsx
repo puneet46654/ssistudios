@@ -1,139 +1,71 @@
-// @/contexts/AuthContext.tsx (Updated)
+'use client';
 
-'use client'
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import type { SessionUser, UserAccess } from '@/lib/auth';
 
-import {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  ReactNode
-} from 'react'
-import { useRouter, usePathname } from 'next/navigation'
+export type { UserAccess };
+export type User = SessionUser;
 
-// Define the shape of the user and their permissions
-export interface UserAccess {
-  posterEditor?: boolean;
-  certificateEditor?: boolean;
-  visitingCard?: boolean;
-  idCard?: boolean;
-  bgRemover?: boolean;
-  imageEnhancer?: boolean;
-  assets?: boolean;
+interface AuthContextType {
+  user: User | null;
+  isAuthenticated: boolean;
+  /** Returns an error message on failure, or null on success. */
+  login: (username: string, password: string) => Promise<string | null>;
+  logout: () => Promise<void>;
+  hasAccess: (key?: keyof UserAccess | string) => boolean;
 }
 
-export interface User { // 👈 EXPORTED
-  id: string;
-  username: string;
-  access: UserAccess;
-}
-
-export interface AuthContextType { // 👈 EXPORTED
-  user: User | null;
-  isAuthenticated: boolean;
-  login: (user: User) => void;
-  logout: () => void;
-  updateUserAccess: (newAccess: UserAccess) => void;
-  isLoading: boolean;
-}
-
-// Create the context
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const AuthProvider = ({ children }: { children: ReactNode }) => {
-// ... (rest of AuthProvider logic remains unchanged) ...
+export function AuthProvider({ initialUser, children }: { initialUser: User | null; children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(initialUser);
+  const router = useRouter();
 
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const router = useRouter();
-  const pathname = usePathname();
+  const login = useCallback(async (username: string, password: string) => {
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return data.message || 'Login failed.';
+      setUser(data.user);
+      return null;
+    } catch {
+      return 'Network error. Check your connection and try again.';
+    }
+  }, []);
 
-  // Fetch user from backend on first load (always fresh data)
-  useEffect(() => {
-    const loadUser = async () => {
-      try {
-        const storedUser = sessionStorage.getItem('user');
-        if (storedUser) {
-          setUser(JSON.parse(storedUser));
-        }
+  const logout = useCallback(async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    setUser(null);
+    router.replace('/login');
+    router.refresh();
+  }, [router]);
 
-        // 🔑 Always sync from backend (if session exists)
-        const res = await fetch('/api/auth/me', { credentials: 'include' });
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.user) {
-            setUser(data.user);
-            sessionStorage.setItem('user', JSON.stringify(data.user));
-          }
-        }
-      } catch (error) {
-        console.error("Failed to load user session:", error);
-        sessionStorage.removeItem('user');
-        setUser(null);
-      } finally {
-        setIsLoading(false);
-      }
-    };
+  // Missing flags count as allowed except for gated tools, which must be explicitly true.
+  const hasAccess = useCallback(
+    (key?: keyof UserAccess | string) => {
+      if (!key) return true;
+      if (!user) return false;
+      const v = user.access?.[key];
+      if (key === 'dashboard' || key === 'settings') return v !== false;
+      return v === true;
+    },
+    [user],
+  );
 
-    loadUser();
-  }, []);
+  return (
+    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, logout, hasAccess }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
 
-  // Handle page protection & redirects
-  useEffect(() => {
-    if (isLoading) return;
-
-    const isAuthPage = pathname === '/login';
-    const isPublicPage = pathname.startsWith('/slots');
-
-    if (!user && !isAuthPage && !isPublicPage) {
-      router.replace('/login');
-    }
-
-    if (user && isAuthPage) {
-      router.replace('/dashboard');
-    }
-  }, [user, isLoading, pathname, router]);
-
-  const login = (userData: User) => {
-    setUser(userData);
-    sessionStorage.setItem('user', JSON.stringify(userData));
-  };
-
-  const logout = () => {
-    setUser(null);
-    sessionStorage.removeItem('user');
-    router.replace('/login');
-  };
-
-  const updateUserAccess = (newAccess: UserAccess) => {
-    if (user) {
-      const updatedUser = { ...user, access: { ...user.access, ...newAccess } };
-      setUser(updatedUser);
-      sessionStorage.setItem('user', JSON.stringify(updatedUser));
-    }
-  };
-
-  const value = {
-    user,
-    isAuthenticated: !!user,
-    login,
-    logout,
-    updateUserAccess,
-    isLoading,
-  };
-
-  if (isLoading) return null;
-
-  return (
-    <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
-  );
-};
-
-// Custom hook
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-};
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within an AuthProvider');
+  return ctx;
+}

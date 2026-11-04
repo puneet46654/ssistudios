@@ -1,207 +1,162 @@
 import { NextRequest, NextResponse } from 'next/server';
-import dbConnect from '@/lib/dbconnect';
-// Assuming your Certificate model has 'certificateNo' indexed as unique.
-import Certificate, { ICertificate } from '@/models/Certificate'; 
 import * as XLSX from 'xlsx';
-
-// Maximum file size of 10MB
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
-
-// Helper function to convert XLSX date number to DD-MM-YYYY string safely
-const safeXlsxDateToDoi = (excelSerial: number): string | null => {
-    try {
-        if (excelSerial > 0) {
-            const date = XLSX.SSF.parse_date_code(excelSerial);
-            // Check for valid year (Excel dates typically start after 1900)
-            if (date && date.y > 1900) { 
-                return `${String(date.d).padStart(2, '0')}-${String(date.m).padStart(2, '0')}-${String(date.y).padStart(4, '0')}`;
-            }
-        }
-    } catch (e) {
-        return null;
-    }
-    return null;
-};
-
-export async function POST(req: NextRequest) {
-    try {
-        // --- Database Connection Check ---
-        const connection = await dbConnect();
-        if (!connection) {
-            return NextResponse.json({ success: false, message: 'Database connection failed.' }, { status: 500 });
-        }
-
-        const formData = await req.formData();
-        const file = formData.get('file') as File | null;
-
-        if (!file) {
-            return NextResponse.json({ success: false, message: 'No file uploaded.' }, { status: 400 });
-        }
-
-        // 1. File size check
-        if (file.size > MAX_FILE_SIZE) {
-            return NextResponse.json({ success: false, message: 'File size exceeds 10MB limit.' }, { status: 413 });
-        }
-
-        // 2. File type check
-        const validTypes = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'];
-        if (!validTypes.includes(file.type) && !file.name.endsWith('.xlsx') && !file.name.endsWith('.xls')) {
-            return NextResponse.json({ success: false, message: `Invalid file type: ${file.name}. Only .xlsx or .xls files are accepted.` }, { status: 400 });
-        }
-        
-        // 3. Read file into buffer
-        const buffer = Buffer.from(await file.arrayBuffer());
-        const workbook = XLSX.read(buffer, { type: 'buffer', cellDates: false, raw: true });
-        
-        const sheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[sheetName];
-        const json: any[] = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-
-        if (json.length < 2) {
-            return NextResponse.json({ success: false, message: 'Excel sheet is empty or only contains headers.' }, { status: 400 });
-        }
-
-        const headers: string[] = json[0];
-        const dataRows: any[][] = json.slice(1);
-
-        const requiredColumns = {
-            'Certificate No.': 'certificateNo',
-            'Name': 'name',
-            'Hospital': 'hospital',
-            'DOI': 'doi',
-        };
-
-        const columnMap = Object.keys(requiredColumns).reduce((acc, requiredHeader) => {
-            const index = headers.findIndex(h => h && String(h).trim() === requiredHeader);
-            if (index !== -1) {
-                // @ts-ignore
-                acc[requiredHeader] = { index, dbField: requiredColumns[requiredHeader] };
-            }
-            return acc;
-        }, {} as Record<string, { index: number, dbField: string }>);
-
-        const missingColumns = Object.keys(requiredColumns).filter(header => !columnMap[header]);
-        if (missingColumns.length > 0) {
-            return NextResponse.json({
-                success: false,
-                message: `Missing required columns: ${missingColumns.join(', ')}.`,
-            }, { status: 400 });
-        }
-
-        const certificatesToInsert: ICertificate[] = [];
-        let failedCount = 0;
-
-        // Process data rows
-        for (let i = 0; i < dataRows.length; i++) {
-            const row = dataRows[i];
-            const processedCount = i + 1;
-            try {
-                const certificate: Partial<ICertificate> = {};
-                
-                Object.keys(columnMap).forEach(header => {
-                    const { index, dbField } = columnMap[header];
-                    
-                    let rawValue = row[index];
-                    let value: string = '';
-
-                    // Handle other string fields first
-                    if (dbField !== 'doi') {
-                        value = rawValue !== undefined && rawValue !== null ? String(rawValue).trim() : '';
-                    } else {
-                        // DOI Handling
-                        if (typeof rawValue === 'number') {
-                            const doiString = safeXlsxDateToDoi(rawValue);
-                            value = doiString ? doiString : ''; 
-                        } else {
-                            value = rawValue !== undefined && rawValue !== null ? String(rawValue).trim() : '';
-                        }
-                    }
-
-                    // Enforce presence ONLY for 'certificateNo'
-                    if (dbField === 'certificateNo' && value === '') {
-                        throw new Error(`Missing required unique field: ${header}.`);
-                    }
-
-                    // @ts-ignore
-                    certificate[dbField] = value;
-                });
-
-                if (certificate.certificateNo) {
-                    certificatesToInsert.push(certificate as ICertificate);
-                }
-                
-            } catch (e: any) {
-                console.error(`Row processing failed (row ${processedCount}): ${e.message}`);
-                failedCount++;
-            }
-        }
-
-        if (certificatesToInsert.length === 0) {
-            const message = failedCount > 0 
-                ? `No valid data rows found to insert. ${failedCount} rows failed initial processing/validation.`
-                : 'No valid data rows found to insert.';
-            return NextResponse.json({ success: false, message }, { status: 400 });
-        }
-
-        // --- Insert into MongoDB & Capture IDs ---
-        
-        
-        let insertedIds: string[] = [];
-        let insertedCount = 0;
-        let dbErrors = 0;
-
-        try {
-            // We REMOVE 'rawResult: true' here to get the actual documents back easily.
-            // 'ordered: false' allows continuing even if duplicates are found.
-            const resultDocs = await Certificate.insertMany(certificatesToInsert, {
-                ordered: false, 
-                lean: true
-            });
-
-            // If we reach here, all documents were inserted successfully
-            insertedCount = resultDocs.length;
-            insertedIds = resultDocs.map((doc: any) => doc._id.toString());
-
-        } catch (e: any) {
-            // Handle "Partial Success" (e.g., duplicates existed, but some were new)
-            if (e.writeErrors && e.writeErrors.length > 0) { 
-                dbErrors = e.writeErrors.length;
-                
-                // Mongoose attaches successful documents to 'insertedDocs' in the error object
-                if (Array.isArray(e.insertedDocs)) {
-                    insertedCount = e.insertedDocs.length;
-                    insertedIds = e.insertedDocs.map((doc: any) => doc._id.toString());
-                }
-            } else {
-                 throw e; // Non-duplicate fatal error
-            }
-        }
-        
-        const totalRows = dataRows.length; 
-        const finalFailedCount = totalRows - insertedCount; 
-
-        let responseMessage = `${insertedCount} unique certificates successfully uploaded.`;
-        if (finalFailedCount > 0) {
-            responseMessage += ` ${finalFailedCount} rows were skipped due to errors (e.g., duplicate Certificate No.).`;
-        }
-
-        return NextResponse.json({
-            success: true,
-            message: responseMessage,
-            ids: insertedIds, // ✅ THIS IS WHAT THE FRONTEND NEEDS
-            summary: {
-                totalRows: totalRows,
-                successfullyInserted: insertedCount,
-                failedToProcess: finalFailedCount,
-                dbErrors: dbErrors,
-            },
-        }, { status: 200 });
-
-    } catch (error: any) {
-        console.error('Upload error (FATAL):', error);
-        return NextResponse.json({ success: false, message: `Server error: ${error.message}` }, { status: 500 });
-    }
-}
+import dbConnect from '@/lib/dbconnect';
+import Certificate from '@/models/Certificate';
+import { isValidDoi, normalizeDoi } from '@/components/Certificates/types';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const MAX_ROWS = 10000;
+
+type Field = 'certificateNo' | 'name' | 'hospital' | 'doi';
+
+// Accepted header spellings (compared lower-case with punctuation/spaces removed).
+const HEADER_ALIASES: Record<Field, string[]> = {
+  certificateNo: ['certificateno', 'certificatenumber', 'certno', 'certificateid', 'certificate'],
+  name: ['name', 'fullname', 'recipient', 'recipientname', 'doctorname'],
+  hospital: ['hospital', 'hospitalname', 'institution', 'organisation', 'organization'],
+  doi: ['doi', 'dateofissue', 'issuedate', 'date', 'issuedon'],
+};
+const LABELS: Record<Field, string> = { certificateNo: 'Certificate No.', name: 'Name', hospital: 'Hospital', doi: 'DOI' };
+
+const normHeader = (h: unknown) => String(h ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** Accepts Excel serials, Date objects, DD-MM-YYYY, DD/MM/YYYY, DD.MM.YYYY, D-M-YY, YYYY-MM-DD. Returns DD-MM-YYYY or null. */
+function toDoi(raw: unknown): string | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'number') {
+    const d = XLSX.SSF.parse_date_code(raw);
+    return d && d.y > 1900 ? `${pad(d.d)}-${pad(d.m)}-${d.y}` : null;
+  }
+  if (raw instanceof Date && !isNaN(raw.getTime())) return `${pad(raw.getDate())}-${pad(raw.getMonth() + 1)}-${raw.getFullYear()}`;
+  // Strings: D/M/Y variants; unambiguous US M/D/Y (e.g. 7/20/2026) is swapped automatically.
+  return normalizeDoi(String(raw)) || null;
+}
+
+const fail = (message: string, status: number) => NextResponse.json({ success: false, message }, { status });
+
+export async function POST(req: NextRequest) {
+  try {
+    const form = await req.formData().catch(() => null);
+    const file = form?.get('file');
+    if (!(file instanceof File)) return fail('No file uploaded.', 400);
+    if (file.size > MAX_FILE_SIZE) return fail('File is larger than 10 MB.', 413);
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) return fail('Upload an .xlsx, .xls or .csv file.', 400);
+
+    const workbook = XLSX.read(Buffer.from(await file.arrayBuffer()), { type: 'buffer' });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    if (!sheet) return fail('The workbook has no sheets.', 400);
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, blankrows: false });
+    if (rows.length < 2) return fail('The sheet is empty or only has a header row.', 400);
+    if (rows.length - 1 > MAX_ROWS) return fail(`Too many rows (max ${MAX_ROWS.toLocaleString()} per upload).`, 400);
+
+    // Map columns
+    const headers = (rows[0] as unknown[]).map(normHeader);
+    const col = {} as Record<Field, number>;
+    const missing: string[] = [];
+    (Object.keys(HEADER_ALIASES) as Field[]).forEach((f) => {
+      const idx = headers.findIndex((h) => HEADER_ALIASES[f].includes(h));
+      if (idx === -1) missing.push(LABELS[f]);
+      else col[f] = idx;
+    });
+    if (missing.length) {
+      return fail(`Missing column${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}. Expected headers: Certificate No., Name, Hospital, DOI.`, 400);
+    }
+
+    // Validate rows
+    const errors: string[] = [];
+    const seen = new Set<string>();
+    const valid: { certificateNo: string; name: string; hospital: string; doi: string }[] = [];
+    let duplicates = 0;
+    const dataRows = rows.slice(1);
+
+    dataRows.forEach((r, i) => {
+      const row = r as unknown[];
+      const line = i + 2;
+      const cell = (f: Field) => String(row[col[f]] ?? '').trim();
+      const certificateNo = cell('certificateNo');
+      const name = cell('name');
+      const hospital = cell('hospital');
+      if (!certificateNo && !name && !hospital) return; // blank line
+      const doi = toDoi(row[col.doi]);
+      const problems: string[] = [];
+      if (!certificateNo) problems.push('certificate no. missing');
+      if (!name) problems.push('name missing');
+      if (!hospital) problems.push('hospital missing');
+      if (!doi || !isValidDoi(doi)) problems.push(`invalid date "${String(row[col.doi] ?? '')}"`);
+      if (problems.length) {
+        errors.push(`Row ${line}: ${problems.join(', ')}`);
+        return;
+      }
+      const key = certificateNo.toLowerCase();
+      if (seen.has(key)) {
+        duplicates++;
+        errors.push(`Row ${line}: certificate no. ${certificateNo} repeated in file`);
+        return;
+      }
+      seen.add(key);
+      valid.push({ certificateNo, name, hospital, doi: doi! });
+    });
+
+    const invalid = errors.length - duplicates;
+
+    if (valid.length === 0) {
+      // 200 so the client can show the per-row problems.
+      return NextResponse.json({
+        success: true,
+        message: 'No valid rows found in the file.',
+        ids: [],
+        summary: { totalRows: dataRows.length, inserted: 0, duplicates, invalid, errors: errors.slice(0, 50) },
+      });
+    }
+
+    await dbConnect();
+
+    // Skip certificate numbers that already exist.
+    const existing = await Certificate.find({ certificateNo: { $in: valid.map((v) => v.certificateNo) } })
+      .select('certificateNo')
+      .lean<{ certificateNo: string }[]>();
+    const existingSet = new Set(existing.map((e) => e.certificateNo));
+    const toInsert = valid.filter((v) => {
+      if (existingSet.has(v.certificateNo)) {
+        duplicates++;
+        if (errors.length < 200) errors.push(`Certificate no. ${v.certificateNo} already exists`);
+        return false;
+      }
+      return true;
+    });
+
+    let ids: string[] = [];
+    if (toInsert.length) {
+      try {
+        const docs = await Certificate.insertMany(toInsert, { ordered: false });
+        ids = docs.map((d) => String(d._id));
+      } catch (e) {
+        // Race with a concurrent insert: keep what went in.
+        const err = e as { insertedDocs?: { _id: unknown }[]; writeErrors?: unknown[] };
+        if (!err.writeErrors) throw e;
+        ids = (err.insertedDocs ?? []).map((d) => String(d._id));
+        duplicates += toInsert.length - ids.length;
+      }
+    }
+
+    const skipped = dataRows.length - ids.length;
+    const message =
+      ids.length > 0
+        ? `${ids.length} certificate${ids.length === 1 ? '' : 's'} added${skipped ? `, ${skipped} row${skipped === 1 ? '' : 's'} skipped` : ''}.`
+        : 'Nothing new to add — every certificate number already exists.';
+
+    return NextResponse.json({
+      success: true,
+      message,
+      ids,
+      summary: { totalRows: dataRows.length, inserted: ids.length, duplicates, invalid, errors: errors.slice(0, 50) },
+    });
+  } catch (error) {
+    console.error('Upload error:', error);
+    return fail(`Upload failed: ${error instanceof Error ? error.message : 'unknown error'}`, 500);
+  }
+}

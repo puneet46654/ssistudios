@@ -1,56 +1,144 @@
 @import "tailwindcss";
 
+/* ============================================================
+   SS Innovations design language (shared with SSi Events)
+   Indigo is the single accent; indigo → teal → green appears only as the gradient.
+   ============================================================ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #f4f6f8;            /* mist: app canvas */
+  --surface: #ffffff;       /* panels */
+  --surface-2: #f4f6f8;     /* subtle fills, hovers */
+  --surface-3: #eceff3;
+  --border: #dde2e7;        /* line */
+  --border-soft: #eceff3;
+  --border-strong: #c5ccd5;
+  --fg: #0f1729;            /* ink: headings */
+  --fg-2: #3a4456;          /* ink 2: body */
+  --muted: #5b6576;         /* grey */
+  --subtle: #8a93a3;        /* grey 2 */
+
+  --accent: #283f8f;        /* indigo */
+  --accent-hover: #1f3273;
+  --accent-fg: #ffffff;
+  --accent-soft: #eef1f8;   /* tint */
+  --teal: #23879a;
+  --green: #34bd98;
+
+  --danger: #c0352b;
+  --danger-soft: #fdf1ef;
+  --success: #1f8f6e;
+  --success-soft: rgba(52, 189, 152, 0.10);
+  --warning: #b7791f;
+  --warning-soft: rgba(214, 158, 46, 0.12);
+  --ring: rgba(40, 63, 143, 0.14);
+
+  --ssi-gradient-45: linear-gradient(45deg, #283f8f 0%, #23879a 55%, #34bd98 100%);
+  --ssi-gradient-90: linear-gradient(90deg, #283f8f 0%, #23879a 55%, #34bd98 100%);
+
+  --shadow: 0 1px 2px rgba(15, 23, 41, 0.04), 0 4px 16px rgba(15, 23, 41, 0.04);
+  --shadow-lg: 0 18px 50px -12px rgba(15, 23, 41, 0.22);
+  --ease-ssi: cubic-bezier(.16, 1, .3, 1);
+  color-scheme: light;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-soft: var(--border-soft);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-teal: var(--teal);
+  --color-green: var(--green);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-ring: var(--ring);
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-lg);
+  --font-sans: var(--font-figtree), "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  /* The brand avoids heavy weights: "bold" renders as semibold */
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 600;
+  --font-weight-black: 600;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * { border-color: var(--border); }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
   }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    min-height: 100dvh;
+  }
+  h1, h2, h3, h4 {
+    color: var(--fg);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  ::selection { background: var(--accent-soft); color: var(--fg); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]), a[href], select:not(:disabled),
+  summary, label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled),
+  input[type="file"]:not(:disabled) { cursor: pointer; }
+  button:disabled, select:disabled, input:disabled { cursor: not-allowed; }
+  button, a, [role="button"], input, select, textarea, label { touch-action: manipulation; }
 }
 
-/* ✅ CRITICAL: Disable native smooth scroll globally so Lenis takes full control */
-html {
-  scroll-behavior: auto !important;
+/* ---------- Brand primitives ---------- */
+.ssi-gradient-btn {
+  background-image: linear-gradient(45deg, #283f8f 0%, #23879a 55%, #34bd98 100%, #283f8f 140%);
+  background-size: 140% 100%;
+  background-position: 0% 50%;
+  transition: background-position 400ms var(--ease-ssi), box-shadow 300ms var(--ease-ssi), transform 150ms ease;
+}
+.ssi-gradient-btn:hover:not(:disabled) {
+  background-position: 100% 50%;
+  box-shadow: 0 10px 28px rgba(40, 63, 143, 0.28);
+}
+.ssi-outline-btn {
+  background: linear-gradient(#fff, #fff) padding-box, var(--ssi-gradient-45) border-box;
+  border: 1.5px solid transparent;
+}
+.ssi-outline-btn:hover:not(:disabled) {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)) padding-box, var(--ssi-gradient-45) border-box;
+}
+.ssi-rule { height: 2px; border-radius: 999px; background-image: var(--ssi-gradient-90); }
+.ssi-highlight {
+  background-image: var(--ssi-gradient-90);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-  /* ✅ Ensure body can grow */
-  min-height: 100vh;
-  width: 100%;
-}
+@keyframes ssi-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.ssi-rise { animation: ssi-rise 450ms var(--ease-ssi) both; }
 
-/* --- LENIS CONFIGURATION - OPTIMIZED --- */
-html.lenis, html.lenis body {
-  height: auto;
-}
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 
-.lenis.lenis-smooth {
-  scroll-behavior: auto !important;
-  will-change: auto; /* Prevent forced GPU acceleration */
-}
-
-.lenis.lenis-smooth [data-lenis-prevent] {
-  overscroll-behavior: contain;
-}
-
-.lenis.lenis-stopped {
-  overflow: hidden;
-}
-
-.lenis.lenis-smooth iframe {
-  pointer-events: none;
+@media (prefers-reduced-motion: reduce) {
+  .ssi-rise { animation: none; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
