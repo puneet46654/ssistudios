@@ -29,7 +29,8 @@ export const metadata: Metadata = {
   twitter: { card: 'summary_large_image', title: 'SSI Studios by SS Innovations (SSI)', description: SITE.description },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
   // Paste the code from Google Search Console (HTML tag method) into GOOGLE_SITE_VERIFICATION.
-  verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
+  // Google Search Console ownership tag (public by design). GOOGLE_SITE_VERIFICATION overrides it.
+  verification: { google: process.env.GOOGLE_SITE_VERIFICATION || 'FlBuroAkdF4oo_xlXlaJy3jo3SK-94gruA_eyXYI5Wc' },
   formatDetection: { telephone: false },
 };
 
