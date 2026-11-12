@@ -10,7 +10,7 @@ Built with Next.js 16 (App Router), React 19, Tailwind CSS v4 and TypeScript. Th
 | --- | --- |
 | `/login` | Sign in with a team account |
 | `/dashboard` | Live certificate stats, recent records, top hospitals, quick actions |
-| `/certificates` | Search, filter, add, edit, delete, Excel upload, PDF generation, ZIP/Excel export |
+| `/certificates` | Search, filter, add, edit, delete, Excel upload, PDF generation (one PDF per certificate), Excel export |
 | `/converter` | One converter with **Image**, **Video/Audio** and **Documents** tabs (`?tab=image\|video\|docs`); runs entirely in the browser |
 | `/user-profile` | Account details and tool access |
 

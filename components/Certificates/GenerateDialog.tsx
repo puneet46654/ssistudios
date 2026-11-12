@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { CheckCircle2, FileArchive, FileText } from 'lucide-react';
+import { CheckCircle2, FileText, Files } from 'lucide-react';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ProgressBar } from '@/components/ui/misc';
 import { cn, downloadBlob } from '@/lib/utils';
-import { generateCertificate, generateZip } from './pdf';
+import { generateCertificate, generatePdfs } from './pdf';
 import { useTemplates } from './TemplatesContext';
 import type { TemplateId } from './templates';
 import { fmtNumber, type Certificate } from './types';
@@ -46,7 +46,7 @@ export function TemplatePicker({ value, onChange, disabled }: { value: TemplateI
 
 type Phase = 'idle' | 'loading' | 'generating' | 'done';
 
-/** Generate certificates for a set of records into one ZIP (or a single PDF for one record). */
+/** Generate certificates for a set of records, downloading each one as its own PDF. */
 export default function GenerateDialog({
   open,
   onClose,
@@ -104,11 +104,20 @@ export default function GenerateDialog({
         setProgress({ done: 1, total: 1 });
         setResult({ ok: 1, failed: [], filename });
       } else {
-        const { blob, ok, failed } = await generateZip(cfg, records, (done, total) => setProgress({ done, total }), ac.signal);
+        // Each certificate downloads as its own PDF. A short gap between files keeps browsers
+        // from dropping rapid back-to-back downloads.
+        const { ok, failed } = await generatePdfs(
+          cfg,
+          records,
+          async (blob, filename) => {
+            downloadBlob(blob, filename);
+            await new Promise((r) => setTimeout(r, 350));
+          },
+          (done, total) => setProgress({ done, total }),
+          ac.signal,
+        );
         if (ok === 0) throw new Error('None of the certificates could be generated.');
-        const filename = `${cfg.label.toLowerCase()}-certificates-${new Date().toISOString().slice(0, 10)}.zip`;
-        downloadBlob(blob, filename);
-        setResult({ ok, failed, filename });
+        setResult({ ok, failed, filename: `${fmtNumber(ok)} separate PDF files` });
       }
       setPhase('done');
       onDone?.();
@@ -147,8 +156,8 @@ export default function GenerateDialog({
               {busy ? 'Cancel' : 'Close'}
             </Button>
             <Button onClick={run} loading={busy} disabled={count === 0}>
-              {count === 1 ? <FileText /> : <FileArchive />}
-              {count === 1 ? 'Download PDF' : `Download ZIP (${fmtNumber(count)})`}
+              {count === 1 ? <FileText /> : <Files />}
+              {count === 1 ? 'Download PDF' : `Download ${fmtNumber(count)} PDFs`}
             </Button>
           </>
         )

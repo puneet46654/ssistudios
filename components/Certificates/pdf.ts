@@ -1,4 +1,4 @@
-// Certificate PDF generation (pdf-lib + fontkit) driven by TemplateConfig, plus ZIP packaging.
+// Certificate PDF generation (pdf-lib + fontkit) driven by TemplateConfig.
 // pdf-lib + fontkit are loaded on demand (first generation), keeping them out of the initial page bundle.
 import type { PDFFont } from 'pdf-lib';
 import {
@@ -96,15 +96,18 @@ export async function generateCertificate(cfg: TemplateConfig, rec: CertificateR
   return { blob: new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }), filename: certificateFilename(cfg, rec) };
 }
 
-/** Generate many certificates into one ZIP. Assets are loaded once; failures are skipped and reported. */
-export async function generateZip(
+/**
+ * Generate many certificates as separate PDF files. Each finished PDF is handed to `onFile`
+ * (which downloads it). Assets are loaded once; failures are skipped and reported.
+ */
+export async function generatePdfs(
   cfg: TemplateConfig,
   records: CertificateRecord[],
+  onFile: (blob: Blob, filename: string) => void | Promise<void>,
   onProgress?: (done: number, total: number) => void,
   signal?: AbortSignal,
-): Promise<{ blob: Blob; ok: number; failed: string[] }> {
-  const [{ default: JSZip }, assets] = await Promise.all([import('jszip'), loadAssets(cfg)]);
-  const zip = new JSZip();
+): Promise<{ ok: number; failed: string[] }> {
+  const assets = await loadAssets(cfg);
   const used = new Set<string>();
   const failed: string[] = [];
   let ok = 0;
@@ -118,16 +121,14 @@ export async function generateZip(
       let fname = filename;
       for (let n = 2; used.has(fname.toLowerCase()); n++) fname = filename.replace(/\.pdf$/, ` (${n}).pdf`);
       used.add(fname.toLowerCase());
-      zip.file(fname, bytes);
+      await onFile(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }), fname);
       ok++;
     } catch (e) {
       console.error('PDF generation failed for', rec.name, e);
       failed.push(rec.name || rec.certificateNo || `#${i + 1}`);
     }
     onProgress?.(i + 1, records.length);
-    if (i % 5 === 4) await new Promise((r) => setTimeout(r, 0)); // let progress paint
   }
 
-  const blob = await zip.generateAsync({ type: 'blob' });
-  return { blob, ok, failed };
+  return { ok, failed };
 }

@@ -379,7 +379,7 @@ function Certificates({ initialParams, initial, initialError }: Props) {
                         })
                       }
                     >
-                      <FileArchive /> Certificate PDFs (.zip)
+                      <FileArchive /> Certificate PDFs
                     </button>
                   </MenuItem>
                 </MenuItems>
