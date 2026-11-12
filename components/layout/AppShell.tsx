@@ -137,8 +137,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   // Public pages (home, about, SEO tool pages) bring their own PublicShell via the (public) layout.
   if (pathname === '/login' || pathname === '/' || pathname === '/about' || PUBLIC_TOOL_PATHS.includes(pathname)) return <>{children}</>;
-  // Logged-out visitors on the converter get the public header/footer.
-  if (!isAuthenticated) return pathname === '/converter' ? <PublicShell>{children}</PublicShell> : <>{children}</>;
+  // Logged-out visitors on the converter and QR page get the public header/footer.
+  if (!isAuthenticated) return pathname === '/converter' || pathname === '/qr-code' ? <PublicShell>{children}</PublicShell> : <>{children}</>;
 
   return (
     <div className="min-h-dvh w-full bg-bg">

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, Award, Building2, FileText, Film, ImageIcon, Stethoscope, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Award, Building2, FileText, Film, ImageIcon, QrCode, Stethoscope, Users, type LucideIcon } from 'lucide-react';
 import dbConnect from '@/lib/dbconnect';
 import Certificate from '@/models/Certificate';
 import { getSession } from '@/lib/auth';
@@ -54,6 +54,7 @@ const QUICK_ACTIONS: { href: string; title: string; description: string; icon: L
   { href: '/converter?tab=image', title: 'Image Converter', description: 'PNG, JPEG, WebP, ICO and PDF.', icon: ImageIcon },
   { href: '/converter?tab=video', title: 'Video & Audio', description: 'Convert, trim and extract audio.', icon: Film },
   { href: '/converter?tab=docs', title: 'Document Tools', description: 'Merge, split and convert PDFs and sheets.', icon: FileText },
+  { href: '/qr-code', title: 'QR Code Generator', description: 'Paste a link, download a QR code.', icon: QrCode },
 ];
 
 function greeting() {
@@ -76,9 +77,9 @@ export default async function DashboardPage() {
       {/* Quick actions */}
       <Card className="overflow-hidden">
         <CardHeader title="Quick Actions" />
-        <div className="grid grid-cols-1 divide-y divide-border-soft min-[450px]:grid-cols-2 min-[450px]:divide-y-0 lg:grid-cols-4 lg:divide-x">
+        <div className="grid grid-cols-1 divide-y divide-border-soft min-[450px]:grid-cols-2 min-[450px]:divide-y-0 xl:grid-cols-5 xl:divide-x">
           {QUICK_ACTIONS.map(({ href, title, description, icon: Icon }) => (
-            <Link key={href} href={href} className="group flex items-start gap-3 p-4 transition-colors hover:bg-accent/[0.03] sm:p-5">
+            <Link key={href} href={href} className="group flex items-start gap-3 p-4 transition-colors hover:bg-accent/[0.03] last:min-[450px]:max-xl:col-span-2 sm:p-5">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-accent/15 bg-accent/[0.05] text-accent transition-colors group-hover:bg-accent/[0.09]">
                 <Icon className="size-[18px]" strokeWidth={1.9} />
               </span>

@@ -12,6 +12,7 @@ Built with Next.js 16 (App Router), React 19, Tailwind CSS v4 and TypeScript. Th
 | `/dashboard` | Live certificate stats, recent records, top hospitals, quick actions |
 | `/certificates` | Search, filter, add, edit, delete, Excel upload, PDF generation (one PDF per certificate), Excel export |
 | `/converter` | One converter with **Image**, **Video/Audio** and **Documents** tabs (`?tab=image\|video\|docs`); runs entirely in the browser |
+| `/qr-code` | Paste any link, get a QR code; download PNG/SVG or copy; colours, size, damage tolerance |
 | `/user-profile` | Account details and tool access |
 
 ## Accounts
