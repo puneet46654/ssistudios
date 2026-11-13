@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import CertificatesClient from '@/components/Certificates/CertificatesClient';
-import { getCertificateStats, getTemplateSettings, listCertificates } from '@/components/Certificates/server';
-import { parseListParams, type CertificateStats, type ListResult } from '@/components/Certificates/types';
+import { getCertificateStats, getDuplicateGroups, getTemplateSettings, listCertificates } from '@/components/Certificates/server';
+import { parseListParams, type CertificateStats, type DuplicateGroup, type ListResult } from '@/components/Certificates/types';
 import type { TemplateSettings } from '@/components/Certificates/templates';
 
 export const metadata: Metadata = { title: 'Certificates', robots: { index: false, follow: false } };
@@ -18,7 +18,12 @@ export default async function CertificatesPage({ searchParams }: { searchParams:
 
   // List, stats and template layouts load together, so the page arrives complete
   // instead of firing two more requests after it opens.
-  const [list, stats, templates] = await Promise.allSettled([listCertificates(params), getCertificateStats(), getTemplateSettings()]);
+  const [list, stats, templates, duplicates] = await Promise.allSettled([
+    listCertificates(params),
+    getCertificateStats(),
+    getTemplateSettings(),
+    getDuplicateGroups(),
+  ]);
 
   let initial: ListResult | null = null;
   let initialError: string | null = null;
@@ -31,6 +36,7 @@ export default async function CertificatesPage({ searchParams }: { searchParams:
   }
   const initialStats: CertificateStats | null = stats.status === 'fulfilled' ? stats.value : null;
   const initialTemplates: TemplateSettings | null = templates.status === 'fulfilled' ? templates.value : null;
+  const initialDuplicates: DuplicateGroup[] | null = duplicates.status === 'fulfilled' ? duplicates.value : null;
 
   return (
     <CertificatesClient
@@ -39,6 +45,7 @@ export default async function CertificatesPage({ searchParams }: { searchParams:
       initialError={initialError}
       initialStats={initialStats}
       initialTemplates={initialTemplates}
+      initialDuplicates={initialDuplicates}
     />
   );
 }

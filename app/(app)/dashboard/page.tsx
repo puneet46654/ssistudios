@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, Award, Building2, FileText, Film, ImageIcon, QrCode, Stethoscope, Users, type LucideIcon } from 'lucide-react';
-import { getCertificateStats, getRecentCertificates } from '@/components/Certificates/server';
+import { AlertTriangle, ArrowRight, Award, Building2, FileText, Film, ImageIcon, QrCode, Stethoscope, Users, type LucideIcon } from 'lucide-react';
+import { getCertificateStats, getDuplicateGroups, getRecentCertificates } from '@/components/Certificates/server';
 import { getSession } from '@/lib/auth';
 import { Card, CardHeader, StatCard } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/ui/misc';
@@ -13,7 +13,11 @@ export const dynamic = 'force-dynamic';
 // Both reads are cached server-side and refreshed instantly whenever a certificate changes.
 async function loadDashboard() {
   try {
-    const [stats, recent] = await Promise.all([getCertificateStats(), getRecentCertificates(7)]);
+    const [stats, recent, duplicates] = await Promise.all([
+      getCertificateStats(),
+      getRecentCertificates(7),
+      getDuplicateGroups().catch(() => []),
+    ]);
     return {
       ok: true as const,
       total: stats.totalRecords,
@@ -21,6 +25,7 @@ async function loadDashboard() {
       staff: stats.staffCount,
       hospitals: stats.hospitalCount,
       recent,
+      duplicates: duplicates.length,
       topHospitals: stats.byHospital.slice(0, 6).map((h) => ({ _id: h.hospital, count: h.count })),
     };
   } catch (error) {
@@ -82,6 +87,23 @@ export default async function DashboardPage() {
         </div>
       ) : (
         <>
+          {data.duplicates > 0 && (
+            <Link
+              href="/certificates?review=duplicates"
+              className="group flex items-center gap-3 rounded-2xl border border-warning/40 bg-surface p-4 transition-colors hover:bg-warning-soft"
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-warning-soft text-warning">
+                <AlertTriangle className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-semibold text-fg">
+                  {fmt(data.duplicates)} possible duplicate{data.duplicates === 1 ? '' : 's'} found
+                </span>
+                <span className="block text-[13px] text-muted">Same name and hospital on more than one certificate. Review them.</span>
+              </span>
+              <ArrowRight className="size-4 shrink-0 text-warning transition-transform group-hover:translate-x-0.5" />
+            </Link>
+          )}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <StatCard label="Total certificates" value={fmt(data.total)} icon={<Award />} />
             <StatCard label="Doctors" value={fmt(data.doctors)} icon={<Stethoscope />} hint="Names starting with “Dr”" />

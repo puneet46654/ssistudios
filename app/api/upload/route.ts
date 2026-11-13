@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import dbConnect from '@/lib/dbconnect';
 import Certificate from '@/models/Certificate';
 import { isValidDoi, normalizeDoi } from '@/components/Certificates/types';
-import { invalidateCertificates } from '@/components/Certificates/server';
+import { countPossibleDuplicates, invalidateCertificates } from '@/components/Certificates/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -130,6 +130,10 @@ export async function POST(req: NextRequest) {
       return true;
     });
 
+    // Rows that look like a second certificate for someone already on record (same name + hospital). They are still
+    // added (it may be a different certificate type), and the Certificates page lists them under Possible duplicates.
+    const possibleDuplicates = toInsert.length ? await countPossibleDuplicates(toInsert).catch(() => 0) : 0;
+
     let ids: string[] = [];
     if (toInsert.length) {
       try {
@@ -155,7 +159,7 @@ export async function POST(req: NextRequest) {
       success: true,
       message,
       ids,
-      summary: { totalRows: dataRows.length, inserted: ids.length, duplicates, invalid, errors: errors.slice(0, 50) },
+      summary: { totalRows: dataRows.length, inserted: ids.length, duplicates, invalid, possibleDuplicates, errors: errors.slice(0, 50) },
     });
   } catch (error) {
     console.error('Upload error:', error);

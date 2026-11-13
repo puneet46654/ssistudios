@@ -136,3 +136,26 @@ export function normalizeDoi(raw: string): string {
   const out = `${pad(d)}-${pad(m)}-${y}`;
   return isValidDoi(out) ? out : '';
 }
+
+// ---------- Duplicates ----------
+
+/** Same person + same hospital, ignoring case, punctuation, extra spaces and a leading "Dr". */
+export function duplicateKey(name: string, hospital: string): string {
+  const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return `${norm(name).replace(/^dr\s+/, '')}|${norm(hospital)}`;
+}
+
+/** Identifies one exact set of records; a group marked "not a duplicate" reappears if a new record joins it. */
+export function duplicateSignature(ids: string[]): string {
+  return [...ids].sort().join(',');
+}
+
+export interface DuplicateGroup {
+  key: string;
+  name: string;
+  hospital: string;
+  /** Oldest first. */
+  records: Certificate[];
+  /** True when every record has the same date of issue (a strong sign of a double entry). */
+  sameDate: boolean;
+}

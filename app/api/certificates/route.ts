@@ -2,12 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isValidObjectId } from 'mongoose';
 import dbConnect from '@/lib/dbconnect';
 import Certificate from '@/models/Certificate';
-import { findAllCertificates, invalidateCertificates, listCertificates, serialize } from '@/components/Certificates/server';
+import { findAllCertificates, findPossibleDuplicates, invalidateCertificates, listCertificates, serialize } from '@/components/Certificates/server';
 import { isValidDoi, parseListParams } from '@/components/Certificates/types';
 
 export const dynamic = 'force-dynamic';
 
 const fail = (message: string, status: number) => NextResponse.json({ success: false, message }, { status });
+const possibleDuplicate = (matches: unknown[]) =>
+  NextResponse.json(
+    { success: false, code: 'POSSIBLE_DUPLICATE', message: 'This person already has a certificate at this hospital.', matches },
+    { status: 409 },
+  );
 
 /** GET /api/certificates?page&limit&q&hospital&sort&dir  — or ?all=true&q&hospital for exports. */
 export async function GET(req: NextRequest) {
@@ -48,6 +53,12 @@ export async function POST(req: NextRequest) {
       return fail('Certificate No., name, hospital and date of issue are all required.', 400);
     }
     if (!isValidDoi(input.doi)) return fail('Date of issue must be a valid DD-MM-YYYY date.', 400);
+
+    // Warn before creating a second record for the same person at the same hospital.
+    if (body?.allowDuplicate !== true) {
+      const matches = await findPossibleDuplicates(input.name, input.hospital);
+      if (matches.length) return possibleDuplicate(matches);
+    }
 
     await dbConnect();
     const doc = await Certificate.create(input);

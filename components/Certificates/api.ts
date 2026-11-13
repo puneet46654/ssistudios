@@ -1,6 +1,17 @@
 // Browser-side wrappers around the certificate API routes.
-import type { Certificate, CertificateInput, CertificateStats, ListParams, ListResult } from './types';
+import type { Certificate, CertificateInput, CertificateStats, DuplicateGroup, ListParams, ListResult } from './types';
 import type { TemplateField, TemplateId, TemplateSettings } from './templates';
+
+/** Thrown when saving would create a second record for the same name + hospital. */
+export class PossibleDuplicateError extends Error {
+  constructor(
+    message: string,
+    public matches: Certificate[],
+  ) {
+    super(message);
+    this.name = 'PossibleDuplicateError';
+  }
+}
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response;
@@ -10,6 +21,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     throw new Error('Network error. Check your connection and try again.');
   }
   const body = await res.json().catch(() => ({}));
+  if (body?.code === 'POSSIBLE_DUPLICATE') {
+    throw new PossibleDuplicateError(body.message || 'Possible duplicate.', Array.isArray(body.matches) ? body.matches : []);
+  }
   if (!res.ok || body?.success === false) {
     throw new Error(body?.message || body?.error || `Request failed (${res.status})`);
   }
@@ -53,20 +67,21 @@ export async function fetchAllCertificates(opts: { q?: string; hospital?: string
   return r.data;
 }
 
-export async function createCertificate(input: CertificateInput): Promise<Certificate> {
+/** Throws PossibleDuplicateError unless `allowDuplicate` is set. */
+export async function createCertificate(input: CertificateInput, opts: { allowDuplicate?: boolean } = {}): Promise<Certificate> {
   const r = await request<{ data: Certificate }>('/api/certificates', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, allowDuplicate: !!opts.allowDuplicate }),
   });
   return r.data;
 }
 
-export async function updateCertificate(id: string, input: Partial<CertificateInput>): Promise<Certificate> {
+export async function updateCertificate(id: string, input: Partial<CertificateInput>, opts: { allowDuplicate?: boolean } = {}): Promise<Certificate> {
   const r = await request<{ data: Certificate }>(`/api/certificates/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, allowDuplicate: !!opts.allowDuplicate }),
   });
   return r.data;
 }
@@ -87,7 +102,7 @@ export async function deleteCertificates(ids: string[]): Promise<number> {
 export interface UploadResult {
   message: string;
   ids: string[];
-  summary: { totalRows: number; inserted: number; duplicates: number; invalid: number; errors: string[] };
+  summary: { totalRows: number; inserted: number; duplicates: number; invalid: number; possibleDuplicates?: number; errors: string[] };
 }
 
 export function uploadExcel(file: File): Promise<UploadResult> {
@@ -98,6 +113,22 @@ export function uploadExcel(file: File): Promise<UploadResult> {
 
 export async function fetchStats(signal?: AbortSignal): Promise<CertificateStats> {
   return request<CertificateStats>('/api/analytics/stats', { signal, cache: 'no-store' });
+}
+
+// ---------- Duplicates ----------
+
+export async function fetchDuplicates(signal?: AbortSignal): Promise<DuplicateGroup[]> {
+  const r = await request<{ groups: DuplicateGroup[] }>('/api/certificates/duplicates', { signal, cache: 'no-store' });
+  return r.groups;
+}
+
+/** Mark this exact group of records as reviewed: not duplicates. */
+export async function markNotDuplicate(ids: string[]): Promise<void> {
+  await request('/api/certificates/duplicates', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
 }
 
 // ---------- Template settings ----------

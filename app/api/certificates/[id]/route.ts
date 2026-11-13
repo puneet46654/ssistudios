@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isValidObjectId } from 'mongoose';
 import dbConnect from '@/lib/dbconnect';
 import Certificate from '@/models/Certificate';
-import { invalidateCertificates, serialize } from '@/components/Certificates/server';
-import { isValidDoi } from '@/components/Certificates/types';
+import { findPossibleDuplicates, invalidateCertificates, serialize } from '@/components/Certificates/server';
+import { duplicateKey, isValidDoi } from '@/components/Certificates/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +28,24 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
     if (Object.keys(update).length === 0) return fail('Nothing to update.', 400);
 
     await dbConnect();
+
+    // Warn if the edit renames this record into someone else's name + hospital.
+    if (body?.allowDuplicate !== true && (update.name || update.hospital)) {
+      const current = await Certificate.findById(id).select('name hospital').lean();
+      if (!current) return fail('Certificate not found.', 404);
+      const name = update.name ?? current.name;
+      const hospital = update.hospital ?? current.hospital;
+      if (duplicateKey(name, hospital) !== duplicateKey(current.name, current.hospital)) {
+        const matches = await findPossibleDuplicates(name, hospital, id);
+        if (matches.length) {
+          return NextResponse.json(
+            { success: false, code: 'POSSIBLE_DUPLICATE', message: 'This person already has a certificate at this hospital.', matches },
+            { status: 409 },
+          );
+        }
+      }
+    }
+
     const doc = await Certificate.findByIdAndUpdate(id, update, { new: true, runValidators: true }).lean();
     if (!doc) return fail('Certificate not found.', 404);
     invalidateCertificates();

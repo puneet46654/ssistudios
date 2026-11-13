@@ -3,7 +3,8 @@ import { isValidObjectId, type FilterQuery } from 'mongoose';
 import { revalidateTag, unstable_cache } from 'next/cache';
 import dbConnect from '@/lib/dbconnect';
 import CertificateModel, { type ICertificateDocument } from '@/models/Certificate';
-import type { Certificate, CertificateStats, ListParams, ListResult } from './types';
+import { duplicateKey, duplicateSignature, type Certificate, type CertificateStats, type DuplicateGroup, type ListParams, type ListResult } from './types';
+import DuplicateIgnore from '@/models/DuplicateIgnore';
 import CertificateTemplateSettings from '@/models/CertificateTemplateSettings';
 import { mergeSettings, type TemplateSettings } from './templates';
 
@@ -163,4 +164,85 @@ export const getTemplateSettings = unstable_cache(
 
 export function invalidateTemplates() {
   revalidateTag(TEMPLATES_TAG, { expire: 0 });
+}
+
+// ---------- duplicates (same name + same hospital) ----------
+
+export const DUPLICATE_IGNORES_TAG = 'duplicate-ignores';
+
+/** Every record's id, name and hospital (small: used only for duplicate matching). */
+const allForMatching = unstable_cache(
+  async (): Promise<Certificate[]> => {
+    await connect();
+    const docs = await CertificateModel.find({}).sort({ createdAt: 1, _id: 1 }).lean<LeanCert[]>();
+    return docs.map(serialize);
+  },
+  ['cert-all-for-matching'],
+  CACHE_OPTS,
+);
+
+/** Groups of 2+ records with the same name and hospital, minus groups marked "Not a duplicate". Newest activity first. */
+export const getDuplicateGroups = unstable_cache(
+  async (): Promise<DuplicateGroup[]> => {
+    const [all, ignored] = await Promise.all([
+      allForMatching(),
+      connect().then(() => DuplicateIgnore.find({}).select('signature').lean<{ signature: string }[]>()),
+    ]);
+    const skip = new Set(ignored.map((i) => i.signature));
+    const byKey = new Map<string, Certificate[]>();
+    for (const c of all) {
+      const k = duplicateKey(c.name, c.hospital);
+      const list = byKey.get(k);
+      if (list) list.push(c);
+      else byKey.set(k, [c]);
+    }
+    const groups: DuplicateGroup[] = [];
+    for (const [key, records] of byKey) {
+      if (records.length < 2 || skip.has(duplicateSignature(records.map((r) => r._id)))) continue;
+      groups.push({
+        key,
+        name: records[records.length - 1].name,
+        hospital: records[records.length - 1].hospital,
+        records,
+        sameDate: records.every((r) => r.doi === records[0].doi),
+      });
+    }
+    const newest = (g: DuplicateGroup) => g.records[g.records.length - 1].createdAt ?? '';
+    return groups.sort((a, b) => newest(b).localeCompare(newest(a)));
+  },
+  ['cert-duplicate-groups'],
+  { tags: [CERTIFICATES_TAG, DUPLICATE_IGNORES_TAG], revalidate: 3600 },
+);
+
+/** Existing records with the same name and hospital (optionally excluding the record being edited). */
+export async function findPossibleDuplicates(name: string, hospital: string, excludeId?: string): Promise<Certificate[]> {
+  const key = duplicateKey(name, hospital);
+  return (await allForMatching()).filter((c) => c._id !== excludeId && duplicateKey(c.name, c.hospital) === key);
+}
+
+/** Mark one exact group of records as reviewed: not duplicates. */
+export async function ignoreDuplicateGroup(ids: string[], by?: string): Promise<void> {
+  const valid = ids.filter((id) => isValidObjectId(id));
+  if (valid.length < 2) throw new Error('A duplicate group needs at least two records.');
+  await connect();
+  const records = await CertificateModel.find({ _id: { $in: valid } }).select('name hospital').lean<LeanCert[]>();
+  if (records.length !== valid.length) throw new Error('Some of these records no longer exist. Refresh and try again.');
+  const key = duplicateKey(records[0].name ?? '', records[0].hospital ?? '');
+  const signature = duplicateSignature(valid);
+  await DuplicateIgnore.updateOne({ signature }, { $setOnInsert: { signature, key, by } }, { upsert: true });
+  revalidateTag(DUPLICATE_IGNORES_TAG, { expire: 0 });
+}
+
+/** How many of `rows` share a name + hospital with an existing record or with another row in the same batch. */
+export async function countPossibleDuplicates(rows: { name: string; hospital: string }[]): Promise<number> {
+  const existing = new Set((await allForMatching()).map((c) => duplicateKey(c.name, c.hospital)));
+  const seen = new Map<string, number>();
+  for (const r of rows) {
+    const k = duplicateKey(r.name, r.hospital);
+    seen.set(k, (seen.get(k) ?? 0) + 1);
+  }
+  return rows.filter((r) => {
+    const k = duplicateKey(r.name, r.hospital);
+    return existing.has(k) || (seen.get(k) ?? 0) > 1;
+  }).length;
 }

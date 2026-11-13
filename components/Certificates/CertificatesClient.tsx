@@ -32,7 +32,7 @@ import { Input, Select } from '@/components/ui/input';
 import { EmptyState, PageHeader } from '@/components/ui/misc';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { deleteCertificates, fetchAllCertificates, fetchCertificates, fetchStats, listParamsToQuery } from './api';
+import { deleteCertificates, fetchAllCertificates, fetchCertificates, fetchDuplicates, fetchStats, listParamsToQuery } from './api';
 import CertificateTable from './CertificateTable';
 import CertificateFormDialog from './CertificateFormDialog';
 import GenerateDialog from './GenerateDialog';
@@ -41,9 +41,10 @@ import HospitalBreakdown from './HospitalBreakdown';
 const TemplateEditor = dynamic(() => import('./TemplateEditor'), { ssr: false });
 const UploadDialog = dynamic(() => import('./UploadDialog'), { ssr: false });
 const QuickCertificateDialog = dynamic(() => import('./QuickCertificateDialog'), { ssr: false });
+const DuplicatesDialog = dynamic(() => import('./DuplicatesDialog'), { ssr: false });
 import { TemplatesProvider, useTemplates } from './TemplatesContext';
 import type { TemplateSettings } from './templates';
-import { DEFAULT_LIMIT, fmtNumber, type Certificate, type CertificateStats, type ListParams, type ListResult, type SortKey } from './types';
+import { DEFAULT_LIMIT, fmtNumber, type Certificate, type CertificateStats, type DuplicateGroup, type ListParams, type ListResult, type SortKey } from './types';
 
 const BATCH_KEY = 'cert_db_new_batch';
 
@@ -52,6 +53,7 @@ interface Props {
   initial: ListResult | null;
   initialError: string | null;
   initialStats?: CertificateStats | null;
+  initialDuplicates?: DuplicateGroup[] | null;
   initialTemplates?: TemplateSettings | null;
 }
 
@@ -71,7 +73,7 @@ interface GenerateJob {
   onDone?: () => void;
 }
 
-function Certificates({ initialParams, initial, initialError, initialStats }: Omit<Props, 'initialTemplates'>) {
+function Certificates({ initialParams, initial, initialError, initialStats, initialDuplicates }: Omit<Props, 'initialTemplates'>) {
   const { download, settings } = useTemplates();
 
   // ---------- list state ----------
@@ -87,6 +89,19 @@ function Certificates({ initialParams, initial, initialError, initialStats }: Om
   const [stats, setStats] = useState<CertificateStats | null>(initialStats ?? null);
   const [statsLoading, setStatsLoading] = useState(!initialStats);
   const skipFirstStats = useRef(!!initialStats);
+
+  // ---------- possible duplicates (same name + hospital) ----------
+  const [dupGroups, setDupGroups] = useState<DuplicateGroup[]>(initialDuplicates ?? []);
+  const [dupOpen, setDupOpen] = useState(false);
+  // Reopen the review list after editing or deleting a record from it.
+  const [returnToDup, setReturnToDup] = useState(false);
+  const skipFirstDup = useRef(!!initialDuplicates);
+
+  const backToDuplicates = () => {
+    if (!returnToDup) return;
+    setReturnToDup(false);
+    setDupOpen(true);
+  };
 
   // ---------- selection & last upload batch ----------
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -122,6 +137,12 @@ function Certificates({ initialParams, initial, initialError, initialStats }: Om
     }, 300);
     return () => clearTimeout(t);
   }, [searchInput]);
+
+  // Dashboard link: /certificates?review=duplicates opens the review list.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('review') === 'duplicates') setDupOpen(true);
+  }, []);
+  // (Must run before the URL sync below, which drops unknown query params.)
 
   // Keep the URL in sync (no server round-trip).
   useEffect(() => {
@@ -167,6 +188,19 @@ function Certificates({ initialParams, initial, initialError, initialStats }: Om
       .then(setStats)
       .catch((e: Error) => e.name !== 'AbortError' && console.error('Stats failed', e))
       .finally(() => !ac.signal.aborted && setStatsLoading(false));
+    return () => ac.abort();
+  }, [reloadKey]);
+
+  // Fetch possible duplicates (again after every change)
+  useEffect(() => {
+    if (skipFirstDup.current) {
+      skipFirstDup.current = false;
+      return;
+    }
+    const ac = new AbortController();
+    fetchDuplicates(ac.signal)
+      .then(setDupGroups)
+      .catch((e: Error) => e.name !== 'AbortError' && console.error('Duplicate check failed', e));
     return () => ac.abort();
   }, [reloadKey]);
 
@@ -223,6 +257,7 @@ function Certificates({ initialParams, initial, initialError, initialStats }: Om
       setSelected((s) => new Set([...s].filter((id) => !gone.has(id))));
       if (batchIds.some((id) => gone.has(id))) updateBatch(batchIds.filter((id) => !gone.has(id)));
       setToDelete(null);
+      backToDuplicates();
       refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Delete failed.');
@@ -328,6 +363,28 @@ function Certificates({ initialParams, initial, initialError, initialStats }: Om
               <FileArchive /> Download
             </Button>
           </div>
+        </Card>
+      )}
+
+      {/* Possible duplicates */}
+      {dupGroups.length > 0 && (
+        <Card className="mb-5 flex flex-col gap-3 border-warning/40 p-4 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-warning-soft text-warning">
+              <AlertTriangle className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-fg">
+                {fmtNumber(dupGroups.length)} possible duplicate{dupGroups.length === 1 ? '' : 's'}: same name and hospital
+              </p>
+              <p className="text-xs text-muted">
+                {fmtNumber(dupGroups.reduce((n, g) => n + g.records.length, 0))} records. Review them and keep the right certificate for each person.
+              </p>
+            </div>
+          </div>
+          <Button size="sm" onClick={() => setDupOpen(true)}>
+            Review duplicates
+          </Button>
         </Card>
       )}
 
@@ -537,7 +594,10 @@ function Certificates({ initialParams, initial, initialError, initialStats }: Om
         open={formState.open}
         cert={formState.cert}
         hospitals={data.hospitals}
-        onClose={() => setFormState((s) => ({ ...s, open: false }))}
+        onClose={() => {
+          setFormState((s) => ({ ...s, open: false }));
+          backToDuplicates();
+        }}
         onSaved={(c, created) => {
           if (!created) setData((d) => ({ ...d, data: d.data.map((r) => (r._id === c._id ? c : r)) }));
           refresh();
@@ -545,7 +605,11 @@ function Certificates({ initialParams, initial, initialError, initialStats }: Om
       />
       <ConfirmDialog
         open={!!toDelete}
-        onClose={() => !deleting && setToDelete(null)}
+        onClose={() => {
+          if (deleting) return;
+          setToDelete(null);
+          backToDuplicates();
+        }}
         onConfirm={confirmDelete}
         loading={deleting}
         danger
@@ -577,6 +641,25 @@ function Certificates({ initialParams, initial, initialError, initialStats }: Om
       />
       )}
       {used.editor && <TemplateEditor open={editorOpen} onClose={() => setEditorOpen(false)} records={data.data} />}
+      {dupOpen || dupGroups.length > 0 ? (
+        <DuplicatesDialog
+          open={dupOpen}
+          onClose={() => setDupOpen(false)}
+          groups={dupGroups}
+          onDownload={(c) => download(c)}
+          onEdit={(c) => {
+            setDupOpen(false);
+            setReturnToDup(true);
+            rowActions.onEdit(c);
+          }}
+          onDelete={(c) => {
+            setDupOpen(false);
+            setReturnToDup(true);
+            rowActions.onDelete(c);
+          }}
+          onReviewed={(key) => setDupGroups((gs) => gs.filter((g) => g.key !== key))}
+        />
+      ) : null}
       {used.quick && <QuickCertificateDialog open={quickOpen} onClose={() => setQuickOpen(false)} />}
     </div>
   );

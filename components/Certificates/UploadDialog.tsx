@@ -158,6 +158,17 @@ export default function UploadDialog({
               ))}
             </dl>
           )}
+          {s && !!s.possibleDuplicates && s.inserted > 0 && (
+            <div role="alert" className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning-soft p-3">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+              <p className="text-xs text-fg-2">
+                <span className="font-semibold text-fg">
+                  {fmtNumber(s.possibleDuplicates)} row{s.possibleDuplicates === 1 ? '' : 's'} may be duplicates
+                </span>{' '}
+                (same name and hospital as an existing record or another row). They were added. Review them under <span className="font-medium">Possible duplicates</span> on the Certificates page.
+              </p>
+            </div>
+          )}
           {s && s.errors.length > 0 && (
             <div>
               <p className="mb-1.5 text-[13px] font-medium text-fg">Skipped rows</p>
