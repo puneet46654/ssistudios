@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { fetchTemplateSettings } from './api';
 import { downloadBlob } from '@/lib/utils';
@@ -23,13 +23,19 @@ interface Ctx {
 
 const TemplatesContext = createContext<Ctx | null>(null);
 
-export function TemplatesProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettings] = useState<TemplateSettings>(builtinSettings);
-  const [loading, setLoading] = useState(true);
+export function TemplatesProvider({ children, initialSettings = null }: { children: ReactNode; initialSettings?: TemplateSettings | null }) {
+  const [settings, setSettings] = useState<TemplateSettings>(initialSettings ?? builtinSettings);
+  const [loading, setLoading] = useState(!initialSettings);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+  // Saved layouts usually arrive with the page; fetch only if they didn't, or on reload().
+  const skipFirst = useRef(!!initialSettings);
 
   useEffect(() => {
+    if (skipFirst.current) {
+      skipFirst.current = false;
+      return;
+    }
     let alive = true;
     fetchTemplateSettings()
       .then((s) => {

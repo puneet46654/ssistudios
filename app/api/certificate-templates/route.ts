@@ -3,12 +3,14 @@ import dbConnect from '@/lib/dbconnect';
 import { getSession } from '@/lib/auth';
 import CertificateTemplateSettings from '@/models/CertificateTemplateSettings';
 import { isTemplateId, mergeSettings, sanitizeFields } from '@/components/Certificates/templates';
+import { getTemplateSettings, invalidateTemplates } from '@/components/Certificates/server';
 
 export const dynamic = 'force-dynamic';
 
 const KEY = 'global';
 const fail = (message: string, status: number) => NextResponse.json({ success: false, message }, { status });
 
+/** Uncached read, used right after a write so the response always reflects it. */
 async function load() {
   await dbConnect();
   const doc = await CertificateTemplateSettings.findOne({ key: KEY }).lean();
@@ -18,7 +20,7 @@ async function load() {
 /** GET — built-in defaults merged with the team's saved overrides. */
 export async function GET() {
   try {
-    return NextResponse.json({ success: true, settings: await load() });
+    return NextResponse.json({ success: true, settings: await getTemplateSettings() });
   } catch (error) {
     console.error('Template settings GET error:', error);
     return fail('Could not load template settings.', 500);
@@ -55,6 +57,7 @@ export async function PUT(req: NextRequest) {
 
     await dbConnect();
     await CertificateTemplateSettings.updateOne({ key: KEY }, { $set, $setOnInsert: { key: KEY } }, { upsert: true });
+    invalidateTemplates();
     return NextResponse.json({ success: true, settings: await load() });
   } catch (error) {
     console.error('Template settings PUT error:', error);
@@ -73,6 +76,7 @@ export async function DELETE(req: NextRequest) {
       { key: KEY },
       { $unset: { [`overrides.${id}`]: '' }, ...(user ? { $set: { updatedBy: user.username } } : {}) },
     );
+    invalidateTemplates();
     return NextResponse.json({ success: true, settings: await load() });
   } catch (error) {
     console.error('Template settings DELETE error:', error);

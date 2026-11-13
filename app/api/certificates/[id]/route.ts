@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isValidObjectId } from 'mongoose';
 import dbConnect from '@/lib/dbconnect';
 import Certificate from '@/models/Certificate';
-import { serialize } from '@/components/Certificates/server';
+import { invalidateCertificates, serialize } from '@/components/Certificates/server';
 import { isValidDoi } from '@/components/Certificates/types';
 
 export const dynamic = 'force-dynamic';
@@ -30,6 +30,7 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
     await dbConnect();
     const doc = await Certificate.findByIdAndUpdate(id, update, { new: true, runValidators: true }).lean();
     if (!doc) return fail('Certificate not found.', 404);
+    invalidateCertificates();
     return NextResponse.json({ success: true, data: serialize(doc) });
   } catch (error) {
     if ((error as { code?: number }).code === 11000) return fail('A certificate with this number already exists.', 409);
@@ -46,6 +47,7 @@ export async function DELETE(_req: NextRequest, { params }: Ctx) {
     await dbConnect();
     const doc = await Certificate.findByIdAndDelete(id).lean();
     if (!doc) return fail('Certificate not found.', 404);
+    invalidateCertificates();
     return NextResponse.json({ success: true, message: 'Certificate deleted.' });
   } catch (error) {
     console.error('Certificate DELETE error:', error);

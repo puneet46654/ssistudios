@@ -26,7 +26,10 @@ const nextConfig: NextConfig = {
   // pdfjs/ffmpeg/sharp should not be bundled into server code
   serverExternalPackages: ['sharp'],
   experimental: {
-    optimizePackageImports: ['lucide-react'],
+    optimizePackageImports: ['lucide-react', '@headlessui/react'],
+    // Re-opening a workspace page within 30 s is instant (served from the in-browser router cache).
+    // Certificate edits call router.refresh(), which clears it, so numbers never go stale.
+    staleTimes: { dynamic: 30 },
     serverActions: { bodySizeLimit: '20mb' },
   },
   headers: async () => [

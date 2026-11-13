@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import dbConnect from '@/lib/dbconnect';
 import Certificate from '@/models/Certificate';
 import { isValidDoi, normalizeDoi } from '@/components/Certificates/types';
+import { invalidateCertificates } from '@/components/Certificates/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -143,6 +144,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (ids.length) invalidateCertificates();
     const skipped = dataRows.length - ids.length;
     const message =
       ids.length > 0

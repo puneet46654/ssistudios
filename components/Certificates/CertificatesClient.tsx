@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { Menu, MenuButton, MenuItem, MenuItems, MenuSeparator } from '@headlessui/react';
 import {
@@ -41,6 +42,7 @@ const TemplateEditor = dynamic(() => import('./TemplateEditor'), { ssr: false })
 const UploadDialog = dynamic(() => import('./UploadDialog'), { ssr: false });
 const QuickCertificateDialog = dynamic(() => import('./QuickCertificateDialog'), { ssr: false });
 import { TemplatesProvider, useTemplates } from './TemplatesContext';
+import type { TemplateSettings } from './templates';
 import { DEFAULT_LIMIT, fmtNumber, type Certificate, type CertificateStats, type ListParams, type ListResult, type SortKey } from './types';
 
 const BATCH_KEY = 'cert_db_new_batch';
@@ -49,11 +51,13 @@ interface Props {
   initialParams: ListParams;
   initial: ListResult | null;
   initialError: string | null;
+  initialStats?: CertificateStats | null;
+  initialTemplates?: TemplateSettings | null;
 }
 
-export default function CertificatesClient(props: Props) {
+export default function CertificatesClient({ initialTemplates, ...props }: Props) {
   return (
-    <TemplatesProvider>
+    <TemplatesProvider initialSettings={initialTemplates ?? null}>
       <Certificates {...props} />
     </TemplatesProvider>
   );
@@ -67,7 +71,7 @@ interface GenerateJob {
   onDone?: () => void;
 }
 
-function Certificates({ initialParams, initial, initialError }: Props) {
+function Certificates({ initialParams, initial, initialError, initialStats }: Omit<Props, 'initialTemplates'>) {
   const { download, settings } = useTemplates();
 
   // ---------- list state ----------
@@ -80,8 +84,9 @@ function Certificates({ initialParams, initial, initialError }: Props) {
   const skipFirst = useRef(!!initial);
 
   // ---------- stats ----------
-  const [stats, setStats] = useState<CertificateStats | null>(null);
-  const [statsLoading, setStatsLoading] = useState(true);
+  const [stats, setStats] = useState<CertificateStats | null>(initialStats ?? null);
+  const [statsLoading, setStatsLoading] = useState(!initialStats);
+  const skipFirstStats = useRef(!!initialStats);
 
   // ---------- selection & last upload batch ----------
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -102,7 +107,12 @@ function Certificates({ initialParams, initial, initialError }: Props) {
   }
   const [exporting, setExporting] = useState(false);
 
-  const refresh = useCallback(() => setReloadKey((k) => k + 1), []);
+  const router = useRouter();
+  // After any change: refetch this page's data and drop cached copies of other pages (e.g. dashboard counts).
+  const refresh = useCallback(() => {
+    setReloadKey((k) => k + 1);
+    router.refresh();
+  }, [router]);
 
   // Debounced search -> params
   useEffect(() => {
@@ -146,6 +156,11 @@ function Certificates({ initialParams, initial, initialError }: Props) {
 
   // Fetch stats
   useEffect(() => {
+    // The server already sent fresh stats with the page; only refetch after changes.
+    if (skipFirstStats.current) {
+      skipFirstStats.current = false;
+      return;
+    }
     const ac = new AbortController();
     setStatsLoading(true);
     fetchStats(ac.signal)

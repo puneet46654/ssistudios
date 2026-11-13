@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Award, Building2, FileText, Film, ImageIcon, QrCode, Stethoscope, Users, type LucideIcon } from 'lucide-react';
-import dbConnect from '@/lib/dbconnect';
-import Certificate from '@/models/Certificate';
+import { getCertificateStats, getRecentCertificates } from '@/components/Certificates/server';
 import { getSession } from '@/lib/auth';
 import { Card, CardHeader, StatCard } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/ui/misc';
@@ -11,37 +10,18 @@ import { buttonVariants } from '@/components/ui/button';
 export const metadata: Metadata = { title: 'Dashboard', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
-interface RecentCert {
-  _id: string;
-  certificateNo: string;
-  name: string;
-  hospital: string;
-  doi: string;
-}
-
+// Both reads are cached server-side and refreshed instantly whenever a certificate changes.
 async function loadDashboard() {
   try {
-    await dbConnect();
-    const [total, doctors, hospitals, recent, topHospitals] = await Promise.all([
-      Certificate.countDocuments({}),
-      Certificate.countDocuments({ name: { $regex: /^dr\.?\s/i } }),
-      Certificate.distinct('hospital'),
-      Certificate.find({}).sort({ createdAt: -1 }).limit(7).select('certificateNo name hospital doi').lean(),
-      Certificate.aggregate<{ _id: string; count: number }>([
-        { $match: { hospital: { $nin: [null, ''] } } },
-        { $group: { _id: '$hospital', count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 6 },
-      ]),
-    ]);
+    const [stats, recent] = await Promise.all([getCertificateStats(), getRecentCertificates(7)]);
     return {
       ok: true as const,
-      total,
-      doctors,
-      staff: total - doctors,
-      hospitals: hospitals.filter(Boolean).length,
-      recent: (recent as unknown as RecentCert[]).map((c) => ({ ...c, _id: String(c._id) })),
-      topHospitals,
+      total: stats.totalRecords,
+      doctors: stats.doctorsCount,
+      staff: stats.staffCount,
+      hospitals: stats.hospitalCount,
+      recent,
+      topHospitals: stats.byHospital.slice(0, 6).map((h) => ({ _id: h.hospital, count: h.count })),
     };
   } catch (error) {
     console.error('Dashboard load failed:', error);

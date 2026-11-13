@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isValidObjectId } from 'mongoose';
 import dbConnect from '@/lib/dbconnect';
 import Certificate from '@/models/Certificate';
-import { findAllCertificates, listCertificates, serialize } from '@/components/Certificates/server';
+import { findAllCertificates, invalidateCertificates, listCertificates, serialize } from '@/components/Certificates/server';
 import { isValidDoi, parseListParams } from '@/components/Certificates/types';
 
 export const dynamic = 'force-dynamic';
@@ -51,6 +51,7 @@ export async function POST(req: NextRequest) {
 
     await dbConnect();
     const doc = await Certificate.create(input);
+    invalidateCertificates();
     return NextResponse.json({ success: true, data: serialize(doc.toObject()) }, { status: 201 });
   } catch (error) {
     if ((error as { code?: number }).code === 11000) return fail('A certificate with this number already exists.', 409);
@@ -67,6 +68,7 @@ export async function DELETE(req: NextRequest) {
     if (ids.length === 0) return fail('No valid certificate ids supplied.', 400);
     await dbConnect();
     const r = await Certificate.deleteMany({ _id: { $in: ids } });
+    invalidateCertificates();
     return NextResponse.json({ success: true, deleted: r.deletedCount ?? 0 });
   } catch (error) {
     console.error('Certificates bulk DELETE error:', error);
