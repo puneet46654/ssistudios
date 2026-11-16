@@ -18,19 +18,17 @@ function TaskCard({ slug }: { slug: TaskSlug }) {
   return (
     <Link
       href={`/converter?task=${slug}`}
-      className="group flex min-w-0 items-start gap-3 rounded-2xl border border-border bg-surface p-4 shadow-[0_3px_12px_rgba(15,23,41,0.035)] transition-all hover:-translate-y-px hover:border-accent/30 hover:shadow-[0_8px_24px_rgba(15,23,41,0.07)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring"
+      title={t.formats}
+      className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-surface px-3.5 py-3 transition-colors hover:border-accent/40 hover:bg-accent/[0.03] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring"
     >
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-accent/15 bg-accent/[0.05] text-accent transition-colors group-hover:bg-accent/[0.09]">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent/[0.07] text-accent">
         <Icon className="size-[18px]" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1 text-[14px] font-semibold text-fg group-hover:text-accent">
-          {t.title}
-          <ArrowRight className="size-3.5 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
-        </span>
-        <span className="mt-0.5 block text-[13px] leading-snug text-muted">{t.blurb}</span>
-        <span className="mt-1.5 block truncate text-[11px] font-medium text-subtle">{t.formats}</span>
+        <span className="block truncate text-[14px] font-semibold text-fg group-hover:text-accent">{t.title}</span>
+        <span className="block truncate text-xs text-muted">{t.blurb}</span>
       </span>
+      <ArrowRight className="size-4 shrink-0 text-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
     </Link>
   );
 }
@@ -92,8 +90,8 @@ export default function ConverterHome({
         <Dropzone
           onFiles={handle}
           title={<span className="text-[15px]">Drop any file to start — or click to browse</span>}
-          hint="Images, PDFs, videos, audio, Excel/CSV and text. Mixed files are fine; we’ll suggest the right tool."
-          className="[&>div]:py-14 sm:[&>div]:py-16"
+          hint="We’ll pick the right tool for you — or choose one below."
+          className="[&>div]:py-10 sm:[&>div]:py-12"
         />
         <p className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-subtle">
           <ShieldCheck className="size-3" /> Everything runs in your browser — files never leave your device.
@@ -128,14 +126,11 @@ export default function ConverterHome({
           items={[{ value: 'all', label: 'All tools' }, ...GROUPS.map((g) => ({ value: g.id as HomeFilter, label: g.title }))]}
         />
         {groups.map((g) => (
-          <section key={g.id} aria-labelledby={`grp-${g.id}`} className="ssi-rise space-y-3">
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              <h2 id={`grp-${g.id}`} className="text-[15px] font-semibold text-fg">
-                {g.title}
-              </h2>
-              <p className="text-xs text-muted">{g.blurb}</p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <section key={g.id} aria-labelledby={`grp-${g.id}`} className="ssi-rise space-y-2.5">
+            <h2 id={`grp-${g.id}`} className="text-[13px] font-semibold uppercase tracking-wide text-subtle">
+              {g.title}
+            </h2>
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {TASKS.filter((t) => t.group === g.id).map((t) => (
                 <TaskCard key={t.slug} slug={t.slug} />
               ))}

@@ -146,8 +146,9 @@ export function Note({ tone = 'neutral', icon, children }: { tone?: 'neutral' | 
   return (
     <div
       className={cn(
-        'flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs leading-relaxed [&_svg]:mt-px [&_svg]:size-3.5 [&_svg]:shrink-0',
-        tone === 'neutral' && 'bg-surface-2 text-muted',
+        'flex items-start gap-2 text-xs leading-relaxed [&_svg]:mt-px [&_svg]:size-3.5 [&_svg]:shrink-0',
+        tone !== 'neutral' && 'rounded-xl px-3 py-2.5',
+        tone === 'neutral' && 'text-subtle',
         tone === 'warning' && 'bg-warning-soft text-warning',
         tone === 'danger' && 'bg-danger-soft text-danger',
       )}

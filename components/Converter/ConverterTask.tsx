@@ -12,20 +12,13 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { Card } from '@/components/ui/card';
 import { EmptyState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { TASK_BY_SLUG, isTaskSlug } from './tasks';
 
 function WorkspaceSkeleton() {
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-5">
-      <Skeleton className="h-44 rounded-2xl" />
-      <Card className="space-y-3 p-5">
-        <Skeleton className="h-4 w-32" />
-        <Skeleton className="h-16" />
-        <Skeleton className="h-16" />
-        <Skeleton className="h-12 rounded-full" />
-      </Card>
+    <div className="mx-auto max-w-3xl">
+      <Skeleton className="h-64 rounded-2xl" />
     </div>
   );
 }

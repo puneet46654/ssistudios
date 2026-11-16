@@ -385,6 +385,29 @@ export function Workspace(props: WorkspaceProps) {
   const hasDone = combine ? fresh : allOutputs.length > 0;
 
   /* ---------- render ---------- */
+
+  // Step 1: nothing added yet — just one big, calm drop area. Settings appear once there are files.
+  if (api.jobs.length === 0 && !result) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-3">
+        <div data-dropzone>
+          <Dropzone
+            onFiles={addFiles}
+            disabled={running}
+            title={<span className="text-[15px]">Drop files here or click to browse</span>}
+            hint={props.dropHint}
+            className="[&>div]:py-16 sm:[&>div]:py-20"
+          />
+        </div>
+        {props.notice}
+        <p className="flex items-center justify-center gap-1.5 text-[11px] text-subtle">
+          <ShieldCheck className="size-3" /> {props.privacy ?? 'Runs in your browser — files never leave your device.'}
+        </p>
+      </div>
+    );
+  }
+
+  // Step 2: files on the left, options + one action on the right.
   return (
     <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] lg:items-stretch lg:gap-5">
       {/* left: files */}
@@ -553,7 +576,7 @@ export function Workspace(props: WorkspaceProps) {
       <div className="max-lg:contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
         {props.notice}
         <Card>
-          <CardHeader title="Settings" />
+          <CardHeader title="Options" />
           <CardBody className="space-y-5">{props.settings}</CardBody>
         </Card>
         <div className="sticky bottom-[max(8px,env(safe-area-inset-bottom))] z-20 rounded-2xl border border-border bg-surface/95 p-3 shadow-[0_8px_28px_rgba(15,23,41,0.10)] backdrop-blur-md lg:top-4 lg:bottom-4 lg:p-4 lg:shadow-[0_6px_24px_rgba(15,23,41,0.06)]">

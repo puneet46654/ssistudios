@@ -7,61 +7,61 @@ import { cn, formatBytes } from '@/lib/utils';
 import { Toggle } from '../shared/controls';
 import type { PresetDef, SizeUnit, TargetState } from './useTaskSettings';
 
-/** Selectable goal cards. "Custom" is appended automatically when `custom` is given. */
+/**
+ * Compact option picker: a row of pills, with one plain line explaining the selected option.
+ * "Custom" is appended automatically when `custom` is given.
+ */
 export function PresetCards<O>({
-  label = 'Goal',
+  label = 'Choose',
   presets,
   value,
   onChange,
   custom,
-  columns = 2,
 }: {
   label?: ReactNode;
   presets: PresetDef<O>[];
   value: string;
   onChange: (id: string) => void;
   custom?: { title?: string; outcome: string };
+  /** Kept for compatibility; the pill layout wraps by itself. */
   columns?: 1 | 2;
 }) {
   const items = custom
     ? [...presets, { id: 'custom', title: custom.title ?? 'Custom', outcome: custom.outcome, values: {} } as PresetDef<O>]
     : presets;
+  const active = items.find((p) => p.id === value);
   return (
     <div className="flex flex-col gap-2">
       <Label>{label}</Label>
-      <div role="radiogroup" className={cn('grid gap-2', columns === 2 ? 'grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2' : 'grid-cols-1')}>
+      <div role="radiogroup" className="flex flex-wrap gap-1.5">
         {items.map((p) => {
-          const active = p.id === value;
+          const on = p.id === value;
           return (
             <button
               key={p.id}
               type="button"
               role="radio"
-              aria-checked={active}
+              aria-checked={on}
               disabled={p.disabled}
-              title={p.disabled ? p.disabledReason : undefined}
+              title={p.disabled ? p.disabledReason : p.outcome}
               onClick={() => onChange(p.id)}
               className={cn(
-                'relative flex min-h-[60px] flex-col items-start justify-center rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45',
-                active ? 'border-accent/45 bg-accent/[0.07]' : 'border-border bg-surface hover:border-accent/25',
+                'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40',
+                on ? 'border-accent bg-accent text-white shadow-sm' : 'border-border bg-surface text-fg hover:border-accent/40 hover:text-accent',
               )}
             >
-              <span className="flex w-full items-center gap-1.5 pr-5">
-                <span className={cn('text-[13px] font-semibold', active ? 'text-accent' : 'text-fg')}>{p.title}</span>
-                {p.badge && <span className="rounded-full bg-accent-soft px-1.5 py-px text-[10px] font-medium text-accent">{p.badge}</span>}
-              </span>
-              <span className={cn('mt-0.5 text-xs leading-snug', active ? 'text-accent/80' : 'text-muted')}>
-                {p.disabled && p.disabledReason ? p.disabledReason : p.outcome}
-              </span>
-              {active && (
-                <span className="absolute right-2.5 top-2.5 grid size-4 place-items-center rounded-full bg-accent text-white">
-                  <Check className="size-2.5" strokeWidth={3.5} />
-                </span>
-              )}
+              {on && <Check className="size-3.5" strokeWidth={3} />}
+              {p.title}
             </button>
           );
         })}
       </div>
+      {active && (
+        <p className="text-xs leading-snug text-muted">
+          {active.badge && <span className="mr-1.5 rounded-full bg-accent-soft px-1.5 py-px text-[10px] font-medium text-accent">{active.badge}</span>}
+          {active.outcome}
+        </p>
+      )}
     </div>
   );
 }
@@ -85,7 +85,7 @@ export function TargetSize({
   const id = useId();
   const bytes = value.value * (value.unit === 'MB' ? 1048576 : 1024);
   return (
-    <div className={cn('space-y-2.5 rounded-xl border border-border-soft bg-surface-2/60 p-3', disabled && 'opacity-60')}>
+    <div className={cn('space-y-2.5 border-t border-border-soft pt-4', disabled && 'opacity-60')}>
       <Toggle
         checked={value.enabled && !disabled}
         disabled={disabled}
@@ -154,7 +154,7 @@ export function TargetSize({
 }
 
 /** Collapsed-by-default section for detailed options. */
-export function Advanced({ children, label = 'Advanced settings', defaultOpen = false }: { children: ReactNode; label?: string; defaultOpen?: boolean }) {
+export function Advanced({ children, label = 'More options', defaultOpen = false }: { children: ReactNode; label?: string; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const id = useId();
   return (
@@ -180,5 +180,5 @@ export function Advanced({ children, label = 'Advanced settings', defaultOpen = 
 
 /** Compact "what you'll get" line under the goal cards. */
 export function Summary({ children }: { children: ReactNode }) {
-  return <p className="rounded-lg bg-accent/[0.05] px-3 py-2 text-xs leading-relaxed text-accent">{children}</p>;
+  return <p className="text-xs leading-relaxed text-muted">{children}</p>;
 }
