@@ -138,13 +138,13 @@ const BUILTIN: Record<TemplateId, Omit<TemplateConfig, 'customized'>> = {
     id: 'proctorship',
     label: 'Proctorship',
     description: 'Certificate of Proctorship — Proctor & Mentor Program',
-    file: '/certificates/certificate1.pdf',
+    file: '/certificates/proctorship-v3.pdf',
     filenamePattern: '{name}_{hospital}',
     fields: [
-      text({ id: 'name', label: 'Recipient name', source: 'name', x: 55, y: 385, size: 20, minSize: 14, maxWidth: 360 }),
-      text({ id: 'hospital', label: 'Hospital', source: 'hospital', x: 55, y: 368, font: 'sora-regular', size: 9, minSize: 6.5, maxWidth: 360 }),
-      text({ id: 'doi', label: 'Date of issue', source: 'doi', x: 337, y: 85, size: 7.5, maxWidth: 120 }),
-      text({ id: 'certificateNo', label: 'Certificate No.', source: 'certificateNo', x: 676, y: 85, size: 7.5, minSize: 5.5, maxWidth: 155 }),
+      text({ id: 'name', label: 'Recipient name', source: 'name', x: 421, y: 346, align: 'center', size: 22, minSize: 14, maxWidth: PAGE.width - 170 }),
+      text({ id: 'hospital', label: 'Hospital', source: 'hospital', x: 421, y: 322, align: 'center', font: 'sora-regular', size: 10, minSize: 6.5, maxWidth: PAGE.width - 190 }),
+      text({ id: 'doi', label: 'Date of issue', source: 'doi', x: 143, y: 82.5, size: 8.5, minSize: 7, maxWidth: 92 }),
+      text({ id: 'certificateNo', label: 'Certificate No.', source: 'certificateNo', x: 467, y: 189.5, size: 8.5, minSize: 5.5, maxWidth: 300 }),
     ],
   },
 };
